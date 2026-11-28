@@ -3,9 +3,12 @@ from __future__ import annotations
 import asyncio
 import time
 
+import pytest
+
 from pno.autoconnect import AutoconnectResult
 from pno.config import Config
-from pno.daemon import Daemon
+from pno.daemon import FAILURE_RETRY_SECONDS, MAX_FAILURE_RETRY_SECONDS, Daemon
+from pno.errors import ProbeError
 from pno.proton.killswitch import CleanupResult, KillSwitchReport
 from pno.proton.serverlist import snapshot_from_payload
 from pno.proton.status import VpnStatus
@@ -411,3 +414,51 @@ def test_autoconnect_is_suppressed_after_a_manual_disconnect(tmp_path):
 
     asyncio.run(other_boot())
     assert len(calls) == 1
+
+
+def test_mirror_failure_schedules_a_short_retry(tmp_path):
+    def failing(*args, **kwargs):
+        raise ProbeError("no mirror passed the latency probe")
+
+    daemon = make_daemon(tmp_path, mirror_refresher=failing)
+    started = time.time()
+    with pytest.raises(ProbeError):
+        asyncio.run(daemon.refresh_mirrors_now(trigger="test"))
+
+    state = daemon.state.read()
+    assert state["mirror_failures"] == 1
+    assert state["mirror_error"]["code"] == "probe_failed"
+    assert state["next_mirror_due"] - started >= FAILURE_RETRY_SECONDS - 5
+    assert state["next_mirror_due"] - started <= FAILURE_RETRY_SECONDS + 5
+
+    with pytest.raises(ProbeError):
+        asyncio.run(daemon.refresh_mirrors_now(trigger="test"))
+    state = daemon.state.read()
+    assert state["mirror_failures"] == 2
+    assert state["next_mirror_due"] - time.time() >= 2 * FAILURE_RETRY_SECONDS - 5
+
+
+def test_mirror_retry_backoff_is_capped(tmp_path):
+    def failing(*args, **kwargs):
+        raise ProbeError("no mirror passed the latency probe")
+
+    daemon = make_daemon(tmp_path, mirror_refresher=failing)
+    daemon.state.update(lambda current: current.update({"mirror_failures": 20}))
+    with pytest.raises(ProbeError):
+        asyncio.run(daemon.refresh_mirrors_now(trigger="test"))
+    state = daemon.state.read()
+    assert state["mirror_failures"] == 21
+    assert state["next_mirror_due"] - time.time() <= MAX_FAILURE_RETRY_SECONDS + 5
+
+
+def test_mirror_success_clears_retry_state(tmp_path):
+    def succeeding(*args, **kwargs):
+        return {"apply": {"reason": "unchanged", "applied": False}}
+
+    daemon = make_daemon(tmp_path, mirror_refresher=succeeding)
+    daemon.state.update(lambda current: current.update({"mirror_failures": 3}))
+    result = asyncio.run(daemon.refresh_mirrors_now(trigger="test"))
+    assert result["apply"]["reason"] == "unchanged"
+    state = daemon.state.read()
+    assert state["mirror_failures"] == 0
+    assert state["next_mirror_due"] - time.time() > FAILURE_RETRY_SECONDS

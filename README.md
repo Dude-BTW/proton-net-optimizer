@@ -302,10 +302,15 @@ is `home_country` (default `UA`). Proton uses `UK` where Arch uses `GB`; the
 mapping lives in `pno/data/countries.toml`.
 
 `pno mirrors status`, `pno mirrors refresh`, `pno doctor` and the TUI also
-report the age of the local pacman sync databases (`pacman_db_max_age_hours`,
-`pacman_db_max_skew_hours`). A stale local `extra.db` makes pacman request
-package versions that the mirrors have already deleted; every mirror then
-answers 404 and the mirror set looks broken. `pno` only warns and points to
+report whether the local pacman sync databases were refreshed recently
+(`pacman_db_max_age_hours`). A stale database makes pacman request package
+versions that the mirrors have already deleted; every mirror then answers 404
+and the mirror set looks broken. The age comes from the last
+`synchronizing package lists` entry in `/var/log/pacman.log`: the mtime of
+`/var/lib/pacman/sync/*.db` is the server's `Last-Modified`, so a repository
+that has not changed upstream keeps an old mtime even after `pacman -Sy`.
+Only when the log is unreadable does `pno` fall back to file mtimes and the
+`pacman_db_max_skew_hours` spread check. `pno` only warns and points to
 `sudo pacman -Syu`; it never runs pacman on its own.
 
 ### Proton VPN settings
@@ -461,8 +466,8 @@ your favorites and settings.
 | `mirror_max_delay_hours` | `24` | maximum Arch sync delay |
 | `mirror_max_age_hours` | `48` | maximum age of `last_sync` |
 | `mirror_max_sync_skew_hours` | `6` | drop mirrors trailing the freshest `last_sync` by more |
-| `pacman_db_max_age_hours` | `24` | warn when a local sync database is older |
-| `pacman_db_max_skew_hours` | `6` | warn when local repositories differ by more |
+| `pacman_db_max_age_hours` | `24` | warn when the last pacman sync is older |
+| `pacman_db_max_skew_hours` | `6` | mtime fallback: warn when local repositories differ by more |
 | `mirror_pacman_sync` | `false` | run `pacman -Sy` after applying |
 | `mirrorlist_path` | `/etc/pacman.d/mirrorlist` | target file |
 | `language` | `"en"` | `en` or `uk`; English is the default, changed only by the user |

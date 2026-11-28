@@ -245,6 +245,43 @@ def test_mirror_info_reports_stale_sync_databases(monkeypatch):
     asyncio.run(scenario())
 
 
+def test_mirror_info_reports_pacman_sync_age(monkeypatch):
+    seed_servers()
+    monkeypatch.setattr(tui_app, "mirrors_overview", lambda *a, **k: {})
+
+    async def scenario():
+        app = _TestApp()
+        async with app.run_test(size=(140, 45)) as pilot:
+            app._render_mirror_info(
+                {
+                    "last_mirror_country": "CH",
+                    "last_mirror_source": "vpn-exit",
+                    "pacman_db": {
+                        "available": True,
+                        "stale": True,
+                        "reasons": ["too-old"],
+                        "oldest_age_hours": 30.0,
+                        "skew_hours": None,
+                        "sync_at": 1.0,
+                        "source": "pacman-log",
+                        "databases": [
+                            {
+                                "name": "extra",
+                                "modified_at": 1.0,
+                                "age_hours": 125.0,
+                            }
+                        ],
+                    },
+                }
+            )
+            await pilot.pause()
+            rendered = str(app.query_one("#mirror-info", Static).render())
+            assert "last pacman sync was 1d 6h ago" in rendered
+        set_language("en")
+
+    asyncio.run(scenario())
+
+
 def test_gui_conflict_modal_can_be_cancelled(monkeypatch):
     seed_servers()
     monkeypatch.setattr(tui_app, "mirrors_overview", lambda *a, **k: {})
@@ -1019,6 +1056,17 @@ def test_tui_autoconnect_text_saves_one_target(monkeypatch):
         set_language("en")
 
     asyncio.run(scenario())
+
+
+def test_mirror_worker_dispatch_is_safe_after_shutdown():
+    app = _TestApp()
+    calls: list[int] = []
+    assert app._dispatch_ui(calls.append, 1) is False
+    assert calls == []
+    # A worker that finishes after the window closed must not raise.
+    app._mirror_crashed(
+        "mirrors.render.crashed", RuntimeError("App is not running"), apply=True
+    )
 
 
 def test_tui_autoconnect_connect_now_is_guarded(monkeypatch):

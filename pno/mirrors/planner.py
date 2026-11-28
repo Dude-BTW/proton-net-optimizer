@@ -7,6 +7,7 @@ the candidate set, and the final order comes from measured latency.
 from __future__ import annotations
 
 import time
+from collections import Counter
 from dataclasses import dataclass
 from typing import Any, Callable, Iterable
 
@@ -216,10 +217,20 @@ def plan_mirrors(
     )
     selected = select_results(results, config.mirror_count)
     if not selected:
-        failures = sum(1 for result in results if not result.ok)
+        failed = [result for result in results if not result.ok]
+        detail = f"{len(failed)}/{len(results)} candidates failed"
+        reasons = Counter(
+            (result.error or "unknown").strip() for result in failed
+        ).most_common(1)
+        if reasons:
+            detail += f": {reasons[0][0]}"
         raise ProbeError(
             "no mirror passed the latency probe",
-            detail=f"{failures}/{len(results)} candidates failed",
+            detail=detail,
+            hint=(
+                "Check DNS and the VPN route, then retry. "
+                "A mirror refresh is retried automatically."
+            ),
         )
     latencies = {
         result.mirror.url: result.latency_ms

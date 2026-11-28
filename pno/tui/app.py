@@ -5,7 +5,7 @@ from __future__ import annotations
 import dataclasses
 import time
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 
 from rich.text import Text
 from textual import on, work
@@ -38,7 +38,7 @@ from pno import log_query, paths
 from pno.config import Config
 from pno.errors import PnoError, SettingsError, VpnBusyError
 from pno.ipc import request
-from pno.mirrors.pacman_db import format_age_hours
+from pno.mirrors.pacman_db import SOURCE_LOG, format_age_hours
 from pno.mirrors.service import mirrors_overview
 from pno.proton import settings as proton_settings
 from pno.proton.account import ProtonInfo, try_fetch_info
@@ -78,15 +78,23 @@ def _sync_db_details(report: dict[str, Any]) -> list[str]:
     reasons = report.get("reasons") or []
     databases = report.get("databases") or []
     details: list[str] = []
-    if "too-old" in reasons and databases:
-        oldest = min(databases, key=lambda item: item.get("modified_at") or 0.0)
-        details.append(
-            tr(
-                "mirrors.sync_db_oldest",
-                name=oldest.get("name") or "?",
-                age=format_age_hours(oldest.get("age_hours")),
+    if "too-old" in reasons:
+        if report.get("source") == SOURCE_LOG and report.get("sync_at"):
+            details.append(
+                tr(
+                    "mirrors.sync_db_last_sync",
+                    age=format_age_hours(report.get("oldest_age_hours")),
+                )
             )
-        )
+        elif databases:
+            oldest = min(databases, key=lambda item: item.get("modified_at") or 0.0)
+            details.append(
+                tr(
+                    "mirrors.sync_db_oldest",
+                    name=oldest.get("name") or "?",
+                    age=format_age_hours(oldest.get("age_hours")),
+                )
+            )
     if "skewed" in reasons:
         details.append(
             tr("mirrors.sync_db_skew", age=format_age_hours(report.get("skew_hours")))
@@ -1987,6 +1995,13 @@ class PnoApp(App[None]):
                         hint=hint,
                     )
                 )
+            elif sync.get("source") == SOURCE_LOG:
+                lines.append(
+                    tr(
+                        "mirrors.sync_db_ok_synced",
+                        age=format_age_hours(sync.get("oldest_age_hours")),
+                    )
+                )
             else:
                 lines.append(
                     tr(
@@ -2570,9 +2585,29 @@ class PnoApp(App[None]):
         elif action == "disconnect":
             self._start_disconnect(close_gui=True)
 
+    def _dispatch_ui(
+        self, callback: Callable[..., Any], *args: Any, **kwargs: Any
+    ) -> bool:
+        """Run a callback on the UI thread; return False once the app stopped.
+
+        Textual raises ``RuntimeError`` when ``call_from_thread`` is used after
+        the app shut down, which is expected when the user closes the window
+        while a background worker is still running.
+        """
+        if not self.is_running:
+            return False
+        try:
+            self.call_from_thread(callback, *args, **kwargs)
+        except RuntimeError:
+            if self.is_running:
+                # A real programming error, not a shutdown race.
+                raise
+            return False
+        return True
+
     def _mirror_crashed(self, event: str, exc: BaseException, *, apply: bool) -> None:
         events.emit("error", "mirrors", event, {"apply": apply}, error=exc)
-        self.call_from_thread(
+        self._dispatch_ui(
             self.notify,
             tr("notify.mirror_failed", error=f"{type(exc).__name__}: {exc}"),
             severity="error",
@@ -2580,9 +2615,10 @@ class PnoApp(App[None]):
 
     @work(thread=True, exclusive=True, group="mirrors")
     def _mirror_worker(self, apply: bool) -> None:
-        self.call_from_thread(
+        if not self._dispatch_ui(
             self.notify, tr("notify.mirrors_started"), severity="information"
-        )
+        ):
+            return
         try:
             payload = request(
                 "mirrors.refresh",
@@ -2600,7 +2636,7 @@ class PnoApp(App[None]):
                     dry_run=not apply,
                 )
             except PnoError as exc:
-                self.call_from_thread(
+                self._dispatch_ui(
                     self.notify,
                     tr("notify.mirror_failed", error=exc.message),
                     severity="error",
@@ -2613,9 +2649,13 @@ class PnoApp(App[None]):
             self._mirror_crashed("mirrors.worker.crashed", exc, apply=apply)
             return
         try:
-            self.call_from_thread(self._after_mirrors, payload)
+            dispatched = self._dispatch_ui(self._after_mirrors, payload)
         except Exception as exc:  # noqa: BLE001 - a render bug must not kill the TUI
             self._mirror_crashed("mirrors.render.crashed", exc, apply=apply)
+            return
+        if not dispatched:
+            # The window closed while the refresh was in flight.
+            return
 
     def _after_mirrors(self, payload: dict[str, Any]) -> None:
         self.mirror_result = payload

@@ -35,6 +35,7 @@ from pno.state import StateStore
 MIRROR_CHECK_INTERVAL = 60.0
 RESUME_GRACE_SECONDS = 60.0
 FAILURE_RETRY_SECONDS = 900.0
+MAX_FAILURE_RETRY_SECONDS = 6 * 3600.0
 AUTOCONNECT_RETRY_DELAYS = (5.0, 10.0, 20.0, 30.0, 30.0, 25.0)
 
 
@@ -237,7 +238,7 @@ class Daemon:
                         {"mirror_error": error_payload, "mirror_error_at": error_at}
                     )
                 )
-                self._schedule_next_mirror(base=time.time() + FAILURE_RETRY_SECONDS)
+                self._schedule_mirror_retry()
                 raise
             reason = (result.get("apply") or {}).get("reason")
             if reason in {"applied", "unchanged"}:
@@ -253,13 +254,46 @@ class Daemon:
     def _schedule_next_mirror(self, *, base: float | None = None) -> None:
         interval = self.config.mirror_interval_hours * 3600
         jitter = random.uniform(0.9, 1.1)
-        due = (base if base is not None else time.time()) + interval * jitter
-        self.state.update(lambda current: current.update({"next_mirror_due": due}))
+        now = time.time()
+        due = (base if base is not None else now) + interval * jitter
+        self.state.update(
+            lambda current: current.update(
+                {"next_mirror_due": due, "mirror_failures": 0}
+            )
+        )
         events.emit(
             "info",
             "mirrors",
             "mirrors.schedule.next",
-            {"due_in": round(due - time.time())},
+            {"due_in": round(due - now)},
+        )
+
+    def _schedule_mirror_retry(self) -> None:
+        """Retry a failed refresh soon instead of after the full interval."""
+        now = time.time()
+        plan = {"failures": 0, "delay": FAILURE_RETRY_SECONDS}
+
+        def record(current: dict[str, Any]) -> None:
+            failures = int(current.get("mirror_failures") or 0) + 1
+            delay = min(
+                FAILURE_RETRY_SECONDS * 2 ** (failures - 1),
+                MAX_FAILURE_RETRY_SECONDS,
+            )
+            plan["failures"] = failures
+            plan["delay"] = delay
+            current.update(
+                {
+                    "mirror_failures": failures,
+                    "next_mirror_due": now + delay,
+                }
+            )
+
+        self.state.update(record)
+        events.emit(
+            "warning",
+            "mirrors",
+            "mirrors.schedule.retry",
+            {"due_in": round(plan["delay"]), "failures": plan["failures"]},
         )
 
     def _schedule_mirror_refresh(self, reason: str) -> None:

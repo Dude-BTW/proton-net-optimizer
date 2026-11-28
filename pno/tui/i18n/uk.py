@@ -129,7 +129,11 @@ MESSAGES = {
     "mirrors.error": "Остання помилка: {error}",
     "mirrors.selected": "Вибрано {count} дзеркал",
     "mirrors.sync_db_ok": "Бази синхронізації: актуальні (найстаріша {age})",
+    "mirrors.sync_db_ok_synced": (
+        "Бази синхронізації: актуальні (остання синхронізація {age} тому)"
+    ),
     "mirrors.sync_db_oldest": "{name}.db має вік {age}",
+    "mirrors.sync_db_last_sync": "остання синхронізація pacman була {age} тому",
     "mirrors.sync_db_skew": "репозиторії різняться на {age}",
     "mirrors.sync_db_stale": "Бази синхронізації: {detail}. {hint}",
     "mirrors.sync_db_missing": "Бази синхронізації: не знайдено. {hint}",
