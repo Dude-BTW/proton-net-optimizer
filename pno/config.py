@@ -47,6 +47,11 @@ class Config:
     auto_clean_stale_killswitch: bool = True
     killswitch_cleanup_delay: float = 10.0
 
+    # Remove Proton VPN connection profiles left in NetworkManager after an
+    # interrupted connection, once the VPN has stayed disconnected.
+    auto_clean_stale_connections: bool = True
+    connection_cleanup_delay: float = 60.0
+
     # Mirror automation
     auto_mirror: bool = True
     auto_mirror_on_vpn_change: bool = True
@@ -92,6 +97,7 @@ class Config:
             "servers_max_age",
             "mirror_debounce_seconds",
             "killswitch_cleanup_delay",
+            "connection_cleanup_delay",
             "mirror_interval_hours",
             "mirror_probe_timeout",
             "mirror_max_sync_skew_hours",
@@ -171,6 +177,7 @@ _TYPE_COERCE = {
     "auto_mirror": bool,
     "auto_mirror_on_vpn_change": bool,
     "auto_clean_stale_killswitch": bool,
+    "auto_clean_stale_connections": bool,
     "mirror_pacman_sync": bool,
 }
 

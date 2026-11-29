@@ -96,6 +96,8 @@ pno vpn set kill-switch standard
 pno vpn set protocol smart       # or wireguard, openvpn-udp, ...
 pno vpn killswitch status        # show leftover kill-switch connections
 pno vpn killswitch clean         # remove them when no VPN is connected
+pno vpn connections status       # show leftover Proton VPN profiles
+pno vpn connections clean        # remove them when no VPN is connected
 pno vpn set split-tunneling on --mode exclude --app /usr/bin/zoom
 pno vpn set custom-dns on --dns 1.1.1.1,9.9.9.9
 pno connect CH-US#3              # explicitly connect (you decide)
@@ -130,7 +132,7 @@ Every command that returns structured data also accepts `--json`.
 | Auto connect | One regular country or one exact Secure Core route with the same two synchronized editors, plus **Connect now**; saved settings apply on the next boot |
 | Mirrors | Target country, last refresh, measured candidates, Preview / Refresh & apply, auto-refresh checkbox |
 | Logs | Tail of the JSONL event stream plus editable retention limits |
-| Proton VPN | Account, NetShield, kill switch, port forwarding, split tunneling, protocol, VPN Accelerator, Moderate NAT, IPv6, custom DNS, telemetry, crash reports; a warning and cleanup button appear when a temporary kill-switch connection is left behind; GUI-only preferences are shown read-only |
+| Proton VPN | Account, NetShield, kill switch, port forwarding, split tunneling, protocol, VPN Accelerator, Moderate NAT, IPv6, custom DNS, telemetry, crash reports; a warning and cleanup button appear when a temporary kill-switch connection or a leftover Proton VPN profile is left behind; GUI-only preferences are shown read-only |
 | Application | Top-N, favorites-only best alternative, home country, terminal, language (EN/UK) |
 
 Keys: `F5` refresh, `c` connect to the selected row, `d` disconnect,
@@ -380,6 +382,31 @@ daemon is not paused. It never touches `*-perm` profiles, the Proton settings
 file, or an active VPN. The TUI **Proton VPN** tab and the tray menu expose the
 same cleanup as a button.
 
+### Leftover Proton VPN profiles after a failed connection
+
+Proton creates one temporary NetworkManager profile per connection attempt with
+`save_to_disk=False`, so the profile lives in
+`/run/NetworkManager/system-connections` and a clean disconnect removes it. A
+lost network, a suspend/resume cycle or a crash can leave it behind: it then
+stays in the desktop network menu until reboot and NetworkManager may even
+autoconnect it.
+
+`pno` removes only profiles Proton created at runtime, and only while the VPN is
+disconnected:
+
+```bash
+pno vpn connections status        # leftover, active and persistent profiles
+pno vpn connections clean         # remove the leftover runtime profiles
+pno vpn connections clean --dry-run
+```
+
+Persistent Proton profiles in `/etc/NetworkManager/system-connections` are
+reported but never touched, and an active or connecting VPN is always left
+alone. The daemon does this automatically after `connection_cleanup_delay`
+seconds of a stable disconnected state; the TUI **Proton VPN** tab and the tray
+menu expose the same cleanup. The Proton settings and
+`connection_persistence.json` are never modified.
+
 ### Daemon
 
 A systemd user service (`pno-daemon.service`):
@@ -387,6 +414,8 @@ A systemd user service (`pno-daemon.service`):
 - polls NetworkManager every 10 s for `ProtonVPN <server>` connection names;
 - removes leftover temporary kill-switch profiles after the VPN has stayed
   disconnected for `killswitch_cleanup_delay` seconds;
+- removes leftover Proton VPN connection profiles after the VPN has stayed
+  disconnected for `connection_cleanup_delay` seconds;
 - refreshes loads every 60 s while running;
 - after an exit-country change (15 s debounce) and every ~12 h ±10% jitter,
   measures and applies a new mirrorlist;
@@ -453,6 +482,8 @@ your favorites and settings.
 | `loads_interval` | `60` | load refresh interval, seconds |
 | `auto_clean_stale_killswitch` | `true` | remove transient kill-switch profiles after a VPN drop |
 | `killswitch_cleanup_delay` | `10` | seconds disconnected before the daemon removes them |
+| `auto_clean_stale_connections` | `true` | remove leftover Proton VPN profiles after a VPN drop |
+| `connection_cleanup_delay` | `60` | seconds disconnected before the daemon removes them |
 | `servers_max_age` | `120` | reuse cached loads younger than this |
 | `auto_mirror` | `true` | enable scheduled/triggered mirror refresh |
 | `auto_mirror_on_vpn_change` | `true` | refresh after the exit country changes |

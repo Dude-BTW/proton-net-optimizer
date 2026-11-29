@@ -109,6 +109,10 @@ class KillSwitchError(PnoError):
     code = "killswitch_error"
 
 
+class ConnectionCleanupError(PnoError):
+    code = "connection_cleanup_error"
+
+
 class ProtocolError(PnoError):
     code = "protocol_error"
 

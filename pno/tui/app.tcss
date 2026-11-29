@@ -510,7 +510,8 @@ RequirementsScreen {
     color: $text-muted;
 }
 
-#proton-killswitch-clean-btn {
+#proton-killswitch-clean-btn,
+#proton-connections-clean-btn {
     width: 100%;
     margin-top: 1;
 }

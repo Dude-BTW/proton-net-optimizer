@@ -11,6 +11,10 @@ from pno.daemon import FAILURE_RETRY_SECONDS, MAX_FAILURE_RETRY_SECONDS, Daemon
 from pno.errors import ProbeError
 from pno.proton.killswitch import CleanupResult, KillSwitchReport
 from pno.proton.serverlist import snapshot_from_payload
+from pno.proton.stale_connections import (
+    ConnectionCleanupResult,
+    StaleConnectionsReport,
+)
 from pno.proton.status import VpnStatus
 from pno.state import StateStore
 from tests.fixtures import helper_payload, server
@@ -25,7 +29,15 @@ class FakeCache:
         return SERVERS
 
 
-def make_daemon(tmp_path, *, vpn=None, config=None, killswitch_cleaner=None, **kwargs):
+def make_daemon(
+    tmp_path,
+    *,
+    vpn=None,
+    config=None,
+    killswitch_cleaner=None,
+    connection_cleaner=None,
+    **kwargs,
+):
     state = StateStore(tmp_path / "state.json")
     return Daemon(
         config or Config(),
@@ -34,6 +46,7 @@ def make_daemon(tmp_path, *, vpn=None, config=None, killswitch_cleaner=None, **k
         vpn_reader=lambda snapshot: vpn
         or VpnStatus(connected=False, source="test", checked_at=time.time()),
         killswitch_cleaner=killswitch_cleaner or _no_killswitch_cleanup,
+        connection_cleaner=connection_cleaner or _no_connections_cleanup,
         socket_path=tmp_path / "run.sock",
         **kwargs,
     )
@@ -46,6 +59,16 @@ def _no_killswitch_cleanup(*, force: bool = False) -> CleanupResult:
         removed=(),
         reason="nothing-to-do",
         report=KillSwitchReport(vpn_connected=False, setting="off"),
+    )
+
+
+def _no_connections_cleanup(*, dry_run: bool = False) -> ConnectionCleanupResult:
+    return ConnectionCleanupResult(
+        changed=False,
+        dry_run=dry_run,
+        removed=(),
+        reason="nothing-to-do",
+        report=StaleConnectionsReport(vpn_connected=False),
     )
 
 
@@ -207,6 +230,104 @@ def test_killswitch_cleanup_can_be_disabled(tmp_path):
     async def scenario():
         for now in (0.0, 10.0, 100.0, 1000.0):
             await daemon._maybe_clean_stale_killswitch(status, now=now)
+        assert calls == []
+
+    asyncio.run(scenario())
+
+
+def test_stale_connections_are_cleaned_only_after_delay(tmp_path):
+    calls: list[bool] = []
+
+    def cleaner(*, dry_run: bool = False) -> ConnectionCleanupResult:
+        calls.append(dry_run)
+        return ConnectionCleanupResult(
+            changed=True,
+            dry_run=False,
+            removed=("ProtonVPN CH#272",),
+            reason="cleaned",
+            report=StaleConnectionsReport(vpn_connected=False),
+        )
+
+    daemon = make_daemon(
+        tmp_path,
+        config=Config(connection_cleanup_delay=60.0),
+        connection_cleaner=cleaner,
+    )
+    status = VpnStatus(connected=False, source="test", checked_at=1.0)
+
+    async def scenario():
+        await daemon._maybe_clean_stale_connections(status, now=100.0)
+        assert calls == []
+        await daemon._maybe_clean_stale_connections(status, now=159.9)
+        assert calls == []
+        await daemon._maybe_clean_stale_connections(status, now=160.0)
+        assert calls == [False]
+
+    asyncio.run(scenario())
+    state = daemon.state.read()
+    assert state["connections_removed"] == ["ProtonVPN CH#272"]
+    assert state["connections_last_error"] is None
+
+
+def test_reconnect_resets_the_connections_delay(tmp_path):
+    calls: list[bool] = []
+
+    def cleaner(*, dry_run: bool = False) -> ConnectionCleanupResult:
+        calls.append(dry_run)
+        return _no_connections_cleanup(dry_run=dry_run)
+
+    daemon = make_daemon(
+        tmp_path,
+        config=Config(connection_cleanup_delay=10.0),
+        connection_cleaner=cleaner,
+    )
+    disconnected = VpnStatus(connected=False, source="test", checked_at=1.0)
+    connected = VpnStatus(
+        connected=True,
+        server_name="CH#1",
+        source="test",
+        checked_at=2.0,
+    )
+
+    async def scenario():
+        await daemon._maybe_clean_stale_connections(disconnected, now=0.0)
+        await daemon._maybe_clean_stale_connections(connected, now=5.0)
+        await daemon._maybe_clean_stale_connections(disconnected, now=6.0)
+        await daemon._maybe_clean_stale_connections(disconnected, now=15.0)
+        assert calls == []
+        await daemon._maybe_clean_stale_connections(disconnected, now=16.0)
+        assert calls == [False]
+
+    asyncio.run(scenario())
+
+
+def test_connections_cleanup_respects_pause_and_disable(tmp_path):
+    calls: list[bool] = []
+
+    def cleaner(*, dry_run: bool = False) -> ConnectionCleanupResult:
+        calls.append(dry_run)
+        return _no_connections_cleanup(dry_run=dry_run)
+
+    paused = make_daemon(
+        tmp_path,
+        config=Config(connection_cleanup_delay=10.0),
+        connection_cleaner=cleaner,
+    )
+    paused.state.set(paused=True)
+    disabled = make_daemon(
+        tmp_path,
+        config=Config(
+            auto_clean_stale_connections=False,
+            connection_cleanup_delay=10.0,
+        ),
+        connection_cleaner=cleaner,
+    )
+    status = VpnStatus(connected=False, source="test", checked_at=1.0)
+
+    async def scenario():
+        for daemon in (paused, disabled):
+            for now in (0.0, 10.0, 100.0, 1000.0):
+                await daemon._maybe_clean_stale_connections(status, now=now)
         assert calls == []
 
     asyncio.run(scenario())

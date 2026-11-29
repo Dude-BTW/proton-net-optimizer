@@ -5,6 +5,10 @@ import json
 from pno import cli
 from pno.cli import build_parser, main
 from pno.proton.killswitch import CleanupResult, KillSwitchReport
+from pno.proton.stale_connections import (
+    ConnectionCleanupResult,
+    StaleConnectionsReport,
+)
 
 
 def test_parser_has_the_documented_commands():
@@ -129,6 +133,52 @@ def test_vpn_killswitch_clean_json(monkeypatch, capsys):
     payload = json.loads(capsys.readouterr().out)
     assert payload["ok"] is True
     assert payload["removed"] == ["pvpn-killswitch-ipv6"]
+    assert payload["reason"] == "cleaned"
+
+
+def test_vpn_connections_subcommands():
+    parser = build_parser()
+    status = parser.parse_args(["vpn", "connections", "status", "--json"])
+    assert status.vpn_command == "connections"
+    assert status.connections_command == "status"
+    assert status.json is True
+    clean = parser.parse_args(["vpn", "connections", "clean", "--dry-run", "--json"])
+    assert clean.connections_command == "clean"
+    assert clean.dry_run is True
+    assert clean.json is True
+
+
+def test_vpn_connections_status_json(monkeypatch, capsys):
+    from pno.proton import stale_connections
+
+    report = StaleConnectionsReport(vpn_connected=False)
+    monkeypatch.setattr(stale_connections, "inspect_stale_connections", lambda: report)
+    assert main(["vpn", "connections", "status", "--json"]) == 0
+    payload = json.loads(capsys.readouterr().out)
+    assert payload["ok"] is True
+    assert payload["stale"] is False
+
+
+def test_vpn_connections_clean_json(monkeypatch, capsys):
+    from pno.proton import stale_connections
+
+    report = StaleConnectionsReport(vpn_connected=False)
+    result = ConnectionCleanupResult(
+        changed=True,
+        dry_run=False,
+        removed=("ProtonVPN CH#272",),
+        reason="cleaned",
+        report=report,
+    )
+    monkeypatch.setattr(
+        stale_connections,
+        "cleanup_stale_connections",
+        lambda **kwargs: result,
+    )
+    assert main(["vpn", "connections", "clean", "--json"]) == 0
+    payload = json.loads(capsys.readouterr().out)
+    assert payload["ok"] is True
+    assert payload["removed"] == ["ProtonVPN CH#272"]
     assert payload["reason"] == "cleaned"
 
 

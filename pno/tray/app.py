@@ -29,6 +29,7 @@ from pno.ipc import request
 from pno.proton.connection import GuiActiveError, disconnect_server
 from pno.proton.killswitch import cleanup_stale_killswitch
 from pno.proton.serverlist import ServerCache
+from pno.proton.stale_connections import cleanup_stale_connections
 from pno.requirements import check_requirements
 from pno.state import StateStore
 from pno.tui.i18n import set_language, tr
@@ -105,6 +106,10 @@ class Tray(QSystemTrayIcon):
         self.killswitch_action = QAction(tr("proton.killswitch.clean"), self.menu)
         self.killswitch_action.triggered.connect(self._clean_killswitch)
         self.menu.addAction(self.killswitch_action)
+
+        self.connections_action = QAction(tr("proton.connections.clean"), self.menu)
+        self.connections_action.triggered.connect(self._clean_connections)
+        self.menu.addAction(self.connections_action)
 
         self.pause_action = QAction(tr("button.pause"), self.menu)
         self.pause_action.setCheckable(True)
@@ -397,6 +402,38 @@ class Tray(QSystemTrayIcon):
                     icon = QSystemTrayIcon.MessageIcon.Warning
                 else:
                     message = tr("proton.killswitch.clean_none")
+                    icon = QSystemTrayIcon.MessageIcon.Information
+            self.showMessage(tr("app.title"), message, icon, 6000)
+            self._probe()
+
+        threading.Thread(target=worker, daemon=True).start()
+
+    def _clean_connections(self) -> None:
+        def worker() -> None:
+            try:
+                result = cleanup_stale_connections()
+            except PnoError as exc:
+                message = tr("proton.connections.clean_failed", error=exc.message)
+                icon = QSystemTrayIcon.MessageIcon.Critical
+            except Exception as exc:  # noqa: BLE001 - the tray must stay alive
+                events.emit("error", "tray", "tray.connections.crashed", {}, error=exc)
+                message = tr(
+                    "proton.connections.clean_failed",
+                    error=f"{type(exc).__name__}: {exc}",
+                )
+                icon = QSystemTrayIcon.MessageIcon.Critical
+            else:
+                if result.removed:
+                    message = tr(
+                        "proton.connections.clean_done",
+                        connections=", ".join(result.removed),
+                    )
+                    icon = QSystemTrayIcon.MessageIcon.Information
+                elif result.reason in {"vpn-connected", "vpn-connecting"}:
+                    message = tr("proton.connections.clean_busy")
+                    icon = QSystemTrayIcon.MessageIcon.Warning
+                else:
+                    message = tr("proton.connections.clean_none")
                     icon = QSystemTrayIcon.MessageIcon.Information
             self.showMessage(tr("app.title"), message, icon, 6000)
             self._probe()

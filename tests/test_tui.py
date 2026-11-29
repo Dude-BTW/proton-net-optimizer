@@ -22,6 +22,7 @@ from pno import paths
 from pno.inventory import Inventory
 from pno.proton.killswitch import ConnectionInfo, KillSwitchReport
 from pno.proton.serverlist import snapshot_from_payload
+from pno.proton.stale_connections import ProtonProfile, StaleConnectionsReport
 from pno.tui import app as tui_app
 from pno.tui.i18n import set_language, tr
 from pno.tui.modals import GuiConflictScreen
@@ -44,6 +45,9 @@ class _TestApp(tui_app.PnoApp):
         return None
 
     def _killswitch_check_worker(self) -> None:  # type: ignore[override]
+        return None
+
+    def _connections_check_worker(self) -> None:  # type: ignore[override]
         return None
 
 
@@ -700,6 +704,43 @@ def test_tui_proton_tab_offers_stale_killswitch_cleanup(monkeypatch):
             label = app.query_one("#proton-killswitch-stale", Static)
             button = app.query_one("#proton-killswitch-clean-btn", Button)
             assert "pvpn-killswitch-ipv6" in str(label.content)
+            assert button.disabled is False
+        set_language("en")
+
+    asyncio.run(scenario())
+
+
+def test_tui_proton_tab_offers_leftover_connection_cleanup(monkeypatch):
+    seed_servers()
+    seed_proton_settings()
+    monkeypatch.setattr(tui_app, "mirrors_overview", lambda *a, **k: {})
+    monkeypatch.setattr(tui_app, "find_gui_processes", lambda *a, **k: [])
+
+    async def scenario():
+        app = _TestApp()
+        async with app.run_test(size=(150, 50)) as pilot:
+            await pilot.pause()
+            app.query_one("#tabs", TabbedContent).active = "tab-proton"
+            await pilot.pause()
+            app._apply_connections_report(
+                StaleConnectionsReport(
+                    vpn_connected=False,
+                    leftover=(
+                        ProtonProfile(
+                            name="ProtonVPN CH#272",
+                            uuid="e4d090ed",
+                            filename=(
+                                "/run/NetworkManager/system-connections/"
+                                "ProtonVPN CH#272.nmconnection"
+                            ),
+                        ),
+                    ),
+                )
+            )
+            await pilot.pause()
+            label = app.query_one("#proton-connections-stale", Static)
+            button = app.query_one("#proton-connections-clean-btn", Button)
+            assert "ProtonVPN CH#272" in str(label.content)
             assert button.disabled is False
         set_language("en")
 

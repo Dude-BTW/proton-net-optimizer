@@ -28,6 +28,10 @@ from pno.proc import read_boot_id
 from pno.proton.killswitch import CleanupResult, cleanup_stale_killswitch
 from pno.proton.models import ServerSnapshot
 from pno.proton.serverlist import ServerCache
+from pno.proton.stale_connections import (
+    ConnectionCleanupResult,
+    cleanup_stale_connections,
+)
 from pno.proton.status import VpnStatus, read_vpn_status
 from pno.requirements import check_requirements
 from pno.state import StateStore
@@ -49,6 +53,9 @@ class Daemon:
         vpn_reader: Callable[[ServerSnapshot | None], VpnStatus] = read_vpn_status,
         mirror_refresher: Callable[..., dict[str, Any]] = refresh_mirrors,
         killswitch_cleaner: Callable[..., CleanupResult] = cleanup_stale_killswitch,
+        connection_cleaner: Callable[
+            ..., ConnectionCleanupResult
+        ] = cleanup_stale_connections,
         autoconnect_runner: Callable[..., AutoconnectResult] = autoconnect_once,
         boot_id: str | None = None,
         autoconnect_delays: tuple[float, ...] = AUTOCONNECT_RETRY_DELAYS,
@@ -62,6 +69,7 @@ class Daemon:
         self.vpn_reader = vpn_reader
         self.mirror_refresher = mirror_refresher
         self.killswitch_cleaner = killswitch_cleaner
+        self.connection_cleaner = connection_cleaner
         self.autoconnect_runner = autoconnect_runner
         self.boot_id = read_boot_id() if boot_id is None else boot_id
         self.autoconnect_delays = autoconnect_delays
@@ -78,6 +86,7 @@ class Daemon:
         self._pending_mirror: asyncio.Task[Any] | None = None
         self._disconnected_since: float | None = None
         self._next_killswitch_attempt = 0.0
+        self._next_connections_attempt = 0.0
 
     # ------------------------------------------------------------------ state
     @property
@@ -478,6 +487,7 @@ class Daemon:
                     )
                     self._maybe_trigger_on_vpn_change(previous, status)
                 await self._maybe_clean_stale_killswitch(status)
+                await self._maybe_clean_stale_connections(status)
             await self._sleep(self.config.poll_interval)
 
     async def _maybe_clean_stale_killswitch(
@@ -542,6 +552,71 @@ class Daemon:
                     "killswitch_last_cleanup_at": time.time(),
                     "killswitch_removed": list(result.removed),
                     "killswitch_last_error": None,
+                }
+            )
+        )
+
+    async def _maybe_clean_stale_connections(
+        self,
+        status: VpnStatus,
+        *,
+        now: float | None = None,
+    ) -> None:
+        """Remove leftover Proton VPN profiles after a VPN drop."""
+        moment = time.monotonic() if now is None else now
+        if status.connected:
+            self._disconnected_since = None
+            self._next_connections_attempt = 0.0
+            return
+        if self.paused or not self.config.auto_clean_stale_connections:
+            return
+        if self._disconnected_since is None:
+            self._disconnected_since = moment
+        if moment - self._disconnected_since < self.config.connection_cleanup_delay:
+            return
+        if moment < self._next_connections_attempt:
+            return
+        try:
+            result = await asyncio.to_thread(self.connection_cleaner)
+        except PnoError as exc:
+            self._next_connections_attempt = moment + 300.0
+            events.emit(
+                "warning", "vpn", "vpn.connections.cleanup.failed", {}, error=exc
+            )
+            error_payload = exc.to_dict()
+            self.state.update(
+                lambda current: current.update(
+                    {
+                        "connections_last_error": error_payload,
+                        "connections_last_error_at": time.time(),
+                    }
+                )
+            )
+            return
+        except Exception as exc:  # noqa: BLE001 - the daemon must stay alive
+            self._next_connections_attempt = moment + 300.0
+            events.emit(
+                "error", "vpn", "vpn.connections.cleanup.crashed", {}, error=exc
+            )
+            return
+
+        # Do not inspect NetworkManager on every poll when there is nothing to
+        # remove; the delay after a disconnect is handled above.
+        self._next_connections_attempt = moment + 30.0
+        if not result.changed:
+            return
+        events.emit(
+            "info",
+            "vpn",
+            "vpn.connections.auto-cleaned",
+            {"removed": list(result.removed)},
+        )
+        self.state.update(
+            lambda current: current.update(
+                {
+                    "connections_last_cleanup_at": time.time(),
+                    "connections_removed": list(result.removed),
+                    "connections_last_error": None,
                 }
             )
         )

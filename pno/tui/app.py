@@ -62,6 +62,12 @@ from pno.proton.selection import (
     secure_core_routes,
 )
 from pno.proton.serverlist import ServerCache
+from pno.proton.stale_connections import (
+    ConnectionCleanupResult,
+    StaleConnectionsReport,
+    cleanup_stale_connections,
+    inspect_stale_connections,
+)
 from pno.proton.status import read_vpn_status
 from pno.requirements import RequirementReport, check_requirements
 from pno.state import StateStore
@@ -168,6 +174,9 @@ class PnoApp(App[None]):
         self._killswitch_report: KillSwitchReport | None = None
         self._killswitch_checked_at = 0.0
         self._killswitch_warned: frozenset[str] = frozenset()
+        self._connections_report: StaleConnectionsReport | None = None
+        self._connections_checked_at = 0.0
+        self._connections_warned: frozenset[str] = frozenset()
 
         self.remote_status: dict[str, Any] | None = None
         self.mirror_result: dict[str, Any] | None = None
@@ -459,6 +468,28 @@ class PnoApp(App[None]):
                                 yield Button(
                                     tr("proton.killswitch.clean"),
                                     id="proton-killswitch-clean-btn",
+                                    variant="warning",
+                                    disabled=True,
+                                )
+                            with Vertical(classes="proton-field"):
+                                yield Label(
+                                    tr("proton.connections"),
+                                    classes="proton-label",
+                                    id="proton-connections-label",
+                                )
+                                yield Static(
+                                    tr("proton.connections.help"),
+                                    id="proton-connections-help",
+                                    classes="proton-help",
+                                )
+                                yield Static(
+                                    "",
+                                    id="proton-connections-stale",
+                                    classes="proton-help",
+                                )
+                                yield Button(
+                                    tr("proton.connections.clean"),
+                                    id="proton-connections-clean-btn",
                                     variant="warning",
                                     disabled=True,
                                 )
@@ -1813,6 +1844,124 @@ class PnoApp(App[None]):
             timeout=8,
         )
 
+    def _request_connections_check(self, *, force: bool = False) -> None:
+        now = time.monotonic()
+        if not force and now - self._connections_checked_at < 15.0:
+            return
+        self._connections_checked_at = now
+        self._connections_check_worker()
+
+    @work(thread=True, exclusive=True, group="connections-check")
+    def _connections_check_worker(self) -> None:
+        try:
+            report = inspect_stale_connections()
+        except PnoError as exc:
+            self.call_from_thread(self._connections_check_failed, exc.message)
+            return
+        self.call_from_thread(self._apply_connections_report, report)
+
+    def _connections_check_failed(self, error: str) -> None:
+        try:
+            self.query_one("#proton-connections-stale", Static).update(
+                tr("proton.connections.check_failed", error=error)
+            )
+            self.query_one("#proton-connections-clean-btn", Button).disabled = True
+        except Exception:  # noqa: BLE001 - widget tree may be gone
+            return
+
+    def _apply_connections_report(self, report: StaleConnectionsReport) -> None:
+        self._connections_report = report
+        self._render_connections_report()
+        names = frozenset(item.name for item in report.leftover)
+        if report.stale and names != self._connections_warned:
+            self._connections_warned = names
+            self.notify(
+                tr(
+                    "proton.connections.stale_notify",
+                    connections=", ".join(sorted(names)),
+                ),
+                severity="warning",
+                timeout=10,
+            )
+        elif not report.leftover:
+            self._connections_warned = frozenset()
+
+    def _render_connections_report(self) -> None:
+        try:
+            label = self.query_one("#proton-connections-stale", Static)
+            button = self.query_one("#proton-connections-clean-btn", Button)
+        except Exception:  # noqa: BLE001 - widget tree may be gone
+            return
+        button.label = tr("proton.connections.clean")
+        report = self._connections_report
+        if report is None or report.vpn_connected or report.vpn_connecting:
+            label.update("")
+            button.disabled = True
+            return
+        if report.stale:
+            label.update(
+                tr(
+                    "proton.connections.stale",
+                    connections=", ".join(item.name for item in report.leftover),
+                )
+            )
+            button.disabled = False
+            return
+        if report.persistent:
+            label.update(
+                tr(
+                    "proton.connections.persistent",
+                    connections=", ".join(item.name for item in report.persistent),
+                )
+            )
+        else:
+            label.update("")
+        button.disabled = True
+
+    @on(Button.Pressed, "#proton-connections-clean-btn")
+    def _on_connections_clean(self) -> None:
+        self._connections_clean_worker()
+
+    @work(thread=True, exclusive=True, group="connections-clean")
+    def _connections_clean_worker(self) -> None:
+        try:
+            result = cleanup_stale_connections()
+        except PnoError as exc:
+            self.call_from_thread(self._connections_clean_failed, exc.message)
+            return
+        self.call_from_thread(self._connections_clean_done, result)
+
+    def _connections_clean_done(self, result: ConnectionCleanupResult) -> None:
+        if result.removed:
+            self.notify(
+                tr(
+                    "proton.connections.clean_done",
+                    connections=", ".join(result.removed),
+                ),
+                severity="information",
+                timeout=6,
+            )
+        elif result.reason in {"vpn-connected", "vpn-connecting"}:
+            self.notify(
+                tr("proton.connections.clean_busy"),
+                severity="warning",
+                timeout=8,
+            )
+        else:
+            self.notify(
+                tr("proton.connections.clean_none"),
+                severity="information",
+            )
+        self._connections_checked_at = 0.0
+        self._request_connections_check(force=True)
+
+    def _connections_clean_failed(self, error: str) -> None:
+        self.notify(
+            tr("proton.connections.clean_failed", error=error),
+            severity="error",
+            timeout=8,
+        )
+
     def _revert_proton(self) -> None:
         self._load_proton_settings()
         self.notify(tr("proton.reverted"), severity="information")
@@ -2315,6 +2464,7 @@ class PnoApp(App[None]):
             self._proton_gui_running = bool(find_gui_processes())
             self._refresh_proton_controls()
             self._request_killswitch_check()
+            self._request_connections_check()
         self._remote_status_worker()
 
     # --------------------------------------------------------------- workers

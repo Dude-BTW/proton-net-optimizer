@@ -21,6 +21,7 @@ from typing import Callable, Sequence
 from pno import events, paths
 from pno.errors import KillSwitchError, SettingsError
 from pno.proc import CommandResult, run
+from pno.proton.nm import connection_rows
 from pno.proton.settings import load as load_settings
 from pno.proton.status import VpnStatus, read_vpn_status
 from pno.state import exclusive_lock
@@ -33,16 +34,6 @@ StatusReader = Callable[[], VpnStatus]
 _TRANSIENT_RE = re.compile(r"^pvpn-(?:routed-)?killswitch(?:-ipv6)?$")
 # Permanent profiles are the user's Advanced kill switch and must survive.
 _PERMANENT_RE = re.compile(r"^pvpn-(?:routed-)?killswitch(?:-ipv6)?-perm$")
-
-ACTIVE_CONNECTIONS_COMMAND = (
-    "nmcli",
-    "-t",
-    "-f",
-    "NAME,TYPE,DEVICE,STATE",
-    "connection",
-    "show",
-    "--active",
-)
 
 
 @dataclass(frozen=True)
@@ -130,52 +121,26 @@ def _default_runner(args: Sequence[str], *, timeout: float = 10.0) -> CommandRes
     )
 
 
-def _split_terse(line: str) -> list[str]:
-    """Split an ``nmcli -t`` row on unescaped colons."""
-    fields: list[str] = []
-    current: list[str] = []
-    escaped = False
-    for character in line:
-        if escaped:
-            current.append(character)
-            escaped = False
-        elif character == "\\":
-            escaped = True
-        elif character == ":":
-            fields.append("".join(current))
-            current = []
-        else:
-            current.append(character)
-    fields.append("".join(current))
-    return fields
-
-
 def _active_connections(runner: Runner) -> tuple[ConnectionInfo, ...]:
-    result = runner(list(ACTIVE_CONNECTIONS_COMMAND), timeout=10.0)
-    if not result.ok:
-        raise KillSwitchError(
-            "cannot list active NetworkManager connections",
-            detail=(result.stderr or result.stdout).strip()[-500:]
-            or f"exit code {result.returncode}",
-            hint="Check that NetworkManager is running and 'nmcli' works.",
-        )
+    rows = connection_rows(
+        runner,
+        ("NAME", "TYPE", "DEVICE", "STATE"),
+        active_only=True,
+        error_factory=KillSwitchError,
+        message="cannot list active NetworkManager connections",
+        hint="Check that NetworkManager is running and 'nmcli' works.",
+    )
     connections: list[ConnectionInfo] = []
-    for raw_line in result.stdout.splitlines():
-        line = raw_line.strip()
-        if not line:
-            continue
-        fields = _split_terse(line)
-        while len(fields) < 4:
-            fields.append("")
-        name, kind, device, state = fields[:4]
+    for row in rows:
+        name = row.get("NAME", "")
         if not name:
             continue
         connections.append(
             ConnectionInfo(
                 name=name,
-                connection_type=kind,
-                device=device,
-                state=state,
+                connection_type=row.get("TYPE", ""),
+                device=row.get("DEVICE", ""),
+                state=row.get("STATE", ""),
             )
         )
     return tuple(connections)

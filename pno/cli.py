@@ -248,6 +248,25 @@ def build_parser() -> argparse.ArgumentParser:
         "--dry-run", action="store_true", help="show what would be removed"
     )
 
+    vpn_connections = vpn_sub.add_parser(
+        "connections", help="inspect or remove leftover Proton VPN profiles"
+    )
+    _add_json_flag(vpn_connections)
+    connections_sub = vpn_connections.add_subparsers(
+        dest="connections_command", required=True
+    )
+    connections_status = connections_sub.add_parser(
+        "status", help="show Proton VPN connection profiles"
+    )
+    _add_json_flag(connections_status)
+    connections_clean = connections_sub.add_parser(
+        "clean", help="remove leftover runtime Proton VPN profiles"
+    )
+    _add_json_flag(connections_clean)
+    connections_clean.add_argument(
+        "--dry-run", action="store_true", help="show what would be removed"
+    )
+
     tui = sub.add_parser("tui", help="open the Textual interface")
     _add_json_flag(tui)
 
@@ -932,6 +951,8 @@ def _cmd_vpn(args: argparse.Namespace, config: Config) -> int:
         return _cmd_vpn_set(args, config)
     if sub == "killswitch":
         return _cmd_vpn_killswitch(args)
+    if sub == "connections":
+        return _cmd_vpn_connections(args)
     raise PnoError("unknown vpn command", detail=sub)
 
 
@@ -1002,6 +1023,68 @@ def _cmd_vpn_killswitch(args: argparse.Namespace) -> int:
         return 0
 
     raise PnoError("unknown vpn killswitch command", detail=sub)
+
+
+_CONNECTIONS_REASONS = {
+    "vpn-connected": "the VPN is connected",
+    "vpn-connecting": "the VPN is connecting",
+    "nothing-to-do": "there are no leftover Proton VPN profiles",
+    "cleaned": "removed",
+    "dry-run": "dry run",
+}
+
+
+def _cmd_vpn_connections(args: argparse.Namespace) -> int:
+    from pno.proton.stale_connections import (
+        cleanup_stale_connections,
+        inspect_stale_connections,
+    )
+
+    sub = args.connections_command
+    if sub == "status":
+        report = inspect_stale_connections()
+        payload = {"ok": True, **report.to_dict()}
+        if args.json:
+            _print(payload, True)
+            return 0
+        print(f"VPN:        {'connected' if report.vpn_connected else 'disconnected'}")
+        if report.vpn_connecting:
+            print("VPN state:  connecting")
+        if report.active:
+            print("Active Proton profiles:")
+            for item in report.active:
+                print(f"  {item.name} ({item.uuid or '?'}, {item.filename or '-'})")
+        else:
+            print("Active Proton profiles: none")
+        if report.leftover:
+            print(f"Leftover:   {', '.join(item.name for item in report.leftover)}")
+        else:
+            print("Leftover:   none")
+        if report.persistent:
+            print(
+                "Persistent: "
+                f"{', '.join(item.name for item in report.persistent)} (left alone)"
+            )
+        print(f"Stale:      {'yes' if report.stale else 'no'}")
+        return 0
+
+    if sub == "clean":
+        result = cleanup_stale_connections(dry_run=bool(args.dry_run))
+        if args.json:
+            _print(result.to_dict(), True)
+            return 0
+        if result.dry_run and result.changed:
+            names = ", ".join(item.name for item in result.report.leftover)
+            print(f"Would remove: {names}")
+            return 0
+        if result.removed:
+            print(f"Removed: {', '.join(result.removed)}")
+            return 0
+        reason = _CONNECTIONS_REASONS.get(result.reason, result.reason)
+        print(f"Nothing removed: {reason}")
+        return 0
+
+    raise PnoError("unknown vpn connections command", detail=sub)
 
 
 def _cmd_vpn_settings(args: argparse.Namespace, config: Config) -> int:
