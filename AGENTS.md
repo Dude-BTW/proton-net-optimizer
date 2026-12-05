@@ -214,7 +214,38 @@ active connection.
   and step, including that the intro scroll actually ran.
 
 ## Git workflow
-- Every implementation task ends with a commit. Run the full check set first.
+- Every implementation task ends with a commit, and a red CI step blocks that
+  commit. Run the whole check set below in order before staging; if any step
+  fails, fix the cause and rerun the complete set. Never skip, ignore or narrow
+  a check to make it pass.
+- A green local run is necessary but not sufficient: the host has `nmcli`,
+  `protonvpn`, `sudo` and newer package versions that the `archlinux:latest`
+  CI container lacks, so a host-dependent test can pass locally and fail in
+  CI. Whenever the task touches code, `tests/`, `pyproject.toml` or the
+  workflow, also run the CI steps in that container before committing. Use a
+  scratch copy of the tracked and new files; never install into the working
+  tree from inside the container:
+
+  ```bash
+  rm -rf /tmp/pno-ci && mkdir -p /tmp/pno-ci
+  git ls-files --cached --others --exclude-standard -z \
+    | tar --null -T - -cf - | tar -x -C /tmp/pno-ci
+  podman run --rm --network=host -v /tmp/pno-ci:/work archlinux:latest bash -c '
+    set -e
+    pacman -Syu --noconfirm --needed --disable-download-timeout python python-pip git
+    cd /work
+    python -m venv .venv
+    .venv/bin/pip install -q -e ".[dev,tui]"
+    .venv/bin/python -m pytest -q
+    .venv/bin/ruff check .
+    .venv/bin/black --check .
+    .venv/bin/isort --check-only .
+    .venv/bin/mypy pno
+  '
+  ```
+
+  If no container runtime is available, say so explicitly in the final report
+  instead of claiming CI parity.
 - Stage only the files changed by the task. Do not use `git add -A` while
   unrelated modified or untracked files exist.
 - Never commit `.venv/`, caches, `*.env`, credentials, runtime state, logs, or
@@ -228,7 +259,9 @@ active connection.
 - Write code, comments, docs, filenames and commit messages in English.
 - Small verifiable steps; measure before and after claiming a change.
 - Report what was measured, what changed, what failed. No speculation.
-- Run the full check set before considering a change done:
+- Run the full check set before considering a change done; per the Git
+  workflow above it gates the commit, together with the container run when
+  code, tests, dependencies or the workflow changed:
 
   ```bash
   .venv/bin/python -m pytest
@@ -245,4 +278,5 @@ active connection.
   prompts; errors surface with a typed code and a hint.
 - Pause/resume works with and without the daemon.
 - Re-running the tools changes nothing when nothing needs to change.
-- The change is committed, and the commit contains only files relevant to it.
+- The change is committed after every CI step passed, and the commit contains
+  only files relevant to it.
