@@ -3,32 +3,56 @@
 [![CI](https://github.com/Dude-BTW/proton-net-optimizer/actions/workflows/ci.yml/badge.svg)](https://github.com/Dude-BTW/proton-net-optimizer/actions/workflows/ci.yml)
 [![License: GPL-3.0](https://img.shields.io/badge/License-GPL--3.0-blue.svg)](LICENSE)
 
-Suggests the least-loaded Proton VPN servers and keeps the Arch Linux
-`mirrorlist` matched to the country your traffic actually exits from.
+Arch Linux downloads are only as fast as the mirror you use, and Proton VPN is
+only as fast as the server you pick. `pno` measures both: it ranks Proton VPN
+servers by live load and keeps your Arch mirror list matched to the country your
+VPN actually exits from. It measures, ranks and shows; **you** press Connect.
 
-The tool **never switches the VPN by itself**. It measures, ranks and shows;
-you press Connect.
+## Contents
 
-- CLI and Textual TUI
-- Country flags, search and a "favorites only" filter in both server views
-- Personal Favorites tab with a visual checklist and a validated text editor
-- Opt-in startup auto-connect to one regular country (least-loaded server) or
-  one exact Secure Core route, in a bounded window once per boot
-- A Proton VPN tab that edits the settings the GUI writes (account, NetShield,
-  kill switch, port forwarding, split tunneling, protocol, DNS, telemetry)
-- Secure Core: every route in the TUI, aggregates per exit country in the CLI
-- Explicit Disconnect button and CLI command
-- Single-instance TUI: the tray raises the existing window instead of opening a second one
-- Remembers the active tab, search, filters and selected rows across restarts
-- Detects a running Proton VPN GUI and offers to close it before connecting
-- Mirror refresh on VPN exit change, on a schedule, and on demand
-- Background daemon with pause/resume, persisted across reboots
-- Tray icon and a KDE application-menu entry on Wayland
-- Machine-readable JSONL event log with a query command and configurable retention limits
-- Crash-safe: atomic writes, locks, timeouts, retries, no partial files
-- Startup component checks in the TUI, tray and daemon
+- [What you get](#what-you-get)
+- [Before you start](#before-you-start)
+- [Quick start](#quick-start)
+- [Everyday commands](#everyday-commands)
+- [Servers](#servers)
+- [Secure Core](#secure-core)
+- [Connect and disconnect](#connect-and-disconnect)
+- [Favorites](#favorites)
+- [Auto connect at startup](#auto-connect-at-startup)
+- [Mirrors](#mirrors)
+- [Proton VPN settings](#proton-vpn-settings)
+- [Logs](#logs)
+- [Application settings](#application-settings)
+- [Your data stays yours](#your-data-stays-yours)
+- [Reliability and security](#reliability-and-security)
+- [Known limitations](#known-limitations)
+- [Development](#development)
+- [License](#license)
 
-## Requirements
+## What you get
+
+- **Ranked servers and Secure Core routes.** Every Proton VPN country, sorted
+  by live load, with flags, search and a favorites-only filter. Secure Core
+  routes are listed individually in the TUI and aggregated per exit country in
+  the CLI.
+- **Three ways in.** A full Textual TUI, a scriptable CLI and a tray icon. The
+  TUI is single-instance and remembers the active tab, search, filters and
+  selected rows across restarts.
+- **Personal favorites.** A visual checklist and a validated text editor that
+  stay in sync; entries are regular countries or exact Secure Core routes.
+- **Mirrors that match your VPN.** The Arch `mirrorlist` follows the country
+  your traffic exits from. A background daemon refreshes it on change and on a
+  schedule; `pno mirrors` does it on demand, and pause/resume survives reboots.
+- **Opt-in startup auto-connect.** One country or one exact Secure Core route,
+  once per boot, only while disconnected. Off by default.
+- **Proton VPN settings in one place.** Account, NetShield, kill switch, port
+  forwarding, split tunneling, protocol, VPN Accelerator, Moderate NAT, IPv6,
+  custom DNS, telemetry and crash reports.
+- **You stay in control.** Connect and disconnect are always explicit; `pno`
+  never switches the VPN on its own or closes the Proton GUI without consent.
+  Writes are atomic, errors are typed and the event log is machine-readable.
+
+## Before you start
 
 - Arch Linux, KDE Plasma 6, Wayland (X11 should work too)
 - `proton-vpn-gtk-app` (provides the Proton Python libraries and session cache)
@@ -43,7 +67,7 @@ you press Connect.
 `pno doctor` checks all of these explicitly; the TUI, tray and daemon also run
 a lightweight check at startup.
 
-## Install
+## Quick start
 
 ```bash
 cd ~/projects/python/proton_net_optimizer
@@ -58,6 +82,7 @@ python3 -m venv .venv
 ```
 
 Besides the service and helper, this installs:
+
 - `~/.local/share/applications/proton-net-optimizer.desktop` (KDE menu entry);
 - `~/.local/share/icons/hicolor/scalable/apps/proton-net-optimizer.svg`.
 
@@ -77,7 +102,31 @@ pno uninstall          # remove unit, autostart and sudo helper
 pno uninstall --purge  # also delete config and state/logs
 ```
 
-## Usage
+`pno install` registers **Proton Net Optimizer** under Network/Utilities and
+installs the vector icon. The entry runs `pno launch`, which opens the TUI in
+the terminal configured by the `terminal` key, or auto-detects Kitty, Konsole,
+Alacritty, Foot, WezTerm or XTerm when the key is empty.
+
+## Everyday commands
+
+| Command | What it does |
+| --- | --- |
+| `pno doctor` | environment diagnostics |
+| `pno tui` | full interface in the current terminal |
+| `pno launch` | full interface in the configured terminal |
+| `pno servers --top 10` | all countries, least-loaded servers first |
+| `pno servers --country UA,DE` | narrow the view |
+| `pno servers --secure-core --routes` | every Secure Core route |
+| `pno favorites list` | show personal favorites |
+| `pno connect CH-US#3` | explicitly connect (you decide) |
+| `pno disconnect` | disconnect now |
+| `pno mirrors preview` | measure, show diff, write nothing |
+| `pno mirrors refresh` | measure and apply |
+| `pno autoconnect status` | setting and last attempt |
+| `pno logs --level warning --since -2h` | recent warnings |
+
+<details>
+<summary>Full command reference</summary>
 
 ```bash
 pno doctor                       # environment diagnostics
@@ -122,7 +171,89 @@ pno logs --prune                  # apply retention limits now
 
 Every command that returns structured data also accepts `--json`.
 
-### TUI
+</details>
+
+## Servers
+
+The **Servers** tab shows every country sorted by current load; open a country
+to see its least-loaded servers. Search is case-insensitive; several words are
+combined with AND. It matches country codes and names (EN/UK), load values,
+server counts, server names and cities. **Favorites only** uses your personal
+`~/.config/proton-net-optimizer/inventory.toml` (regular countries and exact
+Secure Core routes) and hides everything outside it. Selecting a row never
+connects by itself.
+
+All recordings use fictional server, favorites and mirror data.
+
+**Servers tab: search, favorites-only filter, ranking and connect.**
+
+https://github.com/user-attachments/assets/5d214fba-5fd9-4f09-80e1-f2c14d4b57a0
+
+<details>
+<summary>Technical details: server loads, ranking and stale data</summary>
+
+The Proton CLI does not expose loads, and the REST endpoint requires a session.
+Instead, `pno` runs `pno/proton/fetch_helper.py` with **`/usr/bin/python3`**,
+which already has the Proton libraries installed by `proton-vpn-gtk-app`. The
+helper returns a compact JSON list of all logical servers (name, entry/exit
+country, city, load, score, tier, feature bits). No credentials are read or
+stored by this project.
+
+Fallbacks, in order:
+
+1. helper (fresh loads, same session/cache as the GUI);
+2. `~/.cache/Proton/VPN/serverlist.json` (flagged stale when loads expired);
+3. the last compact cache in `$XDG_STATE_HOME/proton-net-optimizer/servers.json`.
+
+Ranking is `load` ascending, then Proton's `score`, then name. Nothing is
+hard-coded.
+
+</details>
+
+## Secure Core
+
+Secure Core sends traffic through an entry country and exits in another. The
+TUI lists every route (entry → exit, load, score, city) and marks your favorite
+ones; the CLI keeps one aggregate per exit country.
+
+**Secure Core: routes with entry/exit countries, load and score.**
+
+https://github.com/user-attachments/assets/e7787bd8-b952-48fb-8569-06bc75928303
+
+<details>
+<summary>Technical details: Secure Core routes</summary>
+
+Favorites may list specific Secure Core logical servers, e.g. `CH-US#3` =
+entry Switzerland, exit United States. The TUI lists all available routes
+(entry → exit, load, score, city) and marks the selected ones. The CLI keeps
+the aggregate per exit country: the percentage is the lowest load among
+eligible routes for that country.
+
+</details>
+
+## Connect and disconnect
+
+Connect and Disconnect are explicit buttons and commands. A line under the
+status bar always shows the connected server, its current load, the
+least-loaded server in the same country (with the difference) and the best
+alternative in the same pool (regular servers or Secure Core). Loads update
+with the daemon's server refresh, so the decision to switch is based on current
+measurements rather than the moment of connecting.
+
+Keys: `F5` refresh, `c` connect to the selected row, `d` disconnect,
+`p` pause/resume, `Ctrl+Q` quit. The current selection is never applied
+automatically.
+
+**Status: connect, pause/resume and disconnect without losing the current server.**
+
+https://github.com/user-attachments/assets/f3857fb4-3b31-4968-887f-5b7f2ea15650
+
+**Dialogs: startup checks, Proton GUI consent and the split-tunneling app picker.**
+
+https://github.com/user-attachments/assets/0b6769b8-e487-4073-80be-87d4cf7f3962
+
+<details>
+<summary>TUI in detail</summary>
 
 | Tab | Contents |
 | --- | --- |
@@ -134,29 +265,6 @@ Every command that returns structured data also accepts `--json`.
 | Logs | Tail of the JSONL event stream plus editable retention limits |
 | Proton VPN | Account, NetShield, kill switch, port forwarding, split tunneling, protocol, VPN Accelerator, Moderate NAT, IPv6, custom DNS, telemetry, crash reports; a warning and cleanup button appear when a temporary kill-switch connection or a leftover Proton VPN profile is left behind; GUI-only preferences are shown read-only |
 | Application | Top-N, favorites-only best alternative, home country, terminal, language (EN/UK) |
-
-All recordings below use fictional server, favorites and mirror data.
-
-**Servers tab: search, favorites-only filter, ranking and connect.**
-
-https://github.com/user-attachments/assets/5d214fba-5fd9-4f09-80e1-f2c14d4b57a0
-
-Keys: `F5` refresh, `c` connect to the selected row, `d` disconnect,
-`p` pause/resume, `Ctrl+Q` quit. The current selection is never applied
-automatically.
-
-A line under the status bar always shows the connected server, its current
-load, the least-loaded server in the same country (with the difference) and
-the best alternative in the same pool (regular servers or Secure Core). Loads
-update with the daemon's server refresh, so the decision to switch is based on
-current measurements rather than the moment of connecting. **Favorites only**
-in the Application tab restricts that pool alternative to your regular
-favorite countries (for regular servers) or exact favorite Secure Core routes;
-the best-in-country comparison still uses every eligible server.
-
-**Status: connect, pause/resume and disconnect without losing the current server.**
-
-https://github.com/user-attachments/assets/f3857fb4-3b31-4968-887f-5b7f2ea15650
 
 The status area uses the Catppuccin Mocha palette: muted labels, a blue exit
 country, and a traffic-light load (green below 40%, yellow 40–69%, red 70% and
@@ -170,10 +278,6 @@ The same check runs in the tray and the daemon and is recorded in the event log.
 When everything is present, the TUI shows a short confirmation instead of a
 dialog.
 
-**Dialogs: startup checks, Proton GUI consent and the split-tunneling app picker.**
-
-https://github.com/user-attachments/assets/0b6769b8-e487-4073-80be-87d4cf7f3962
-
 The TUI is single-instance. Opening it again from the tray, the KDE menu or
 `pno launch` focuses the existing terminal window (via kitty's control socket,
 then `kdotool`, `wmctrl` or `xdotool`). It never opens a second window; if the
@@ -185,27 +289,21 @@ selected country/server/Secure Core route) is stored in
 `~/.local/state/proton-net-optimizer/tui.json` and restored on the next launch.
 It is written atomically and debounced, and flushed on exit.
 
-Search is case-insensitive; several words are combined with AND. It matches
-country codes and names (EN/UK), load values, server counts, server names and
-cities. The “Favorites only” checkbox uses your personal
-`~/.config/proton-net-optimizer/inventory.toml`: regular countries and exact
-Secure Core routes. Edit it from the Favorites tab or with `pno favorites`.
-The repository ships an empty template; personal entries are never committed.
-
-The Favorites tab has a visual checklist on the left and a text editor on the
-right. Editing one side locks the other until **Apply** saves and synchronizes
-both (or **Revert** restores the last saved state). Text entries may be country
-codes, English/Ukrainian country names, or Secure Core routes such as
-`CH-US#3`; unknown entries and forbidden characters are rejected with line
-numbers.
-
-**Favorites: synchronized checklist and validated text editor.**
-
-https://github.com/user-attachments/assets/0862216d-e907-4554-8cd1-1623340e95fb
-
 If the Proton VPN GUI is running while a VPN connection is active, connecting
 from the TUI opens a dialog. **Yes** closes the GUI, disconnects, and connects
 through pno; **No** leaves everything untouched.
+
+NetworkManager does not record which frontend created a connection. pno
+therefore treats “GUI process running **and** VPN connected” as GUI ownership.
+Before connecting from the TUI it offers to close the GUI (SIGTERM, SIGKILL
+only as a fallback after 10 s), disconnect the old session, wait for
+NetworkManager, and connect to the chosen server. Nothing happens unless you
+press **Yes**.
+
+</details>
+
+<details>
+<summary>Technical details: stale state, errors and the action lock</summary>
 
 A crash or suspend can leave Proton's daemon holding a logical connection while
 NetworkManager has no tunnel. When NetworkManager reports no connection but
@@ -241,44 +339,53 @@ TUI action fails with the typed `vpn_busy` error instead of racing Proton's
 single-connection backend. In the TUI the Connect, Secure Connect and Disconnect
 buttons stay disabled until the running action finishes.
 
-## How it works
+</details>
 
-### Server loads
+## Favorites
 
-The Proton CLI does not expose loads, and the REST endpoint requires a session.
-Instead, `pno` runs `pno/proton/fetch_helper.py` with **`/usr/bin/python3`**,
-which already has the Proton libraries installed by `proton-vpn-gtk-app`. The
-helper returns a compact JSON list of all logical servers (name, entry/exit
-country, city, load, score, tier, feature bits). No credentials are read or
-stored by this project.
+The **Favorites** tab edits one personal set: regular countries and exact
+Secure Core routes. A visual checklist on the left and a text editor on the
+right lock each other until **Apply** saves and synchronizes both (or
+**Revert** restores the last saved state). Unknown entries and forbidden
+characters are rejected with line numbers. Edit the same set here or with
+`pno favorites`.
 
-Fallbacks, in order:
+**Favorites: synchronized checklist and validated text editor.**
 
-1. helper (fresh loads, same session/cache as the GUI);
-2. `~/.cache/Proton/VPN/serverlist.json` (flagged stale when loads expired);
-3. the last compact cache in `$XDG_STATE_HOME/proton-net-optimizer/servers.json`.
+https://github.com/user-attachments/assets/0862216d-e907-4554-8cd1-1623340e95fb
 
-Ranking is `load` ascending, then Proton's `score`, then name. Nothing is
-hard-coded.
+<details>
+<summary>Technical details: favorites file and validation</summary>
 
-### Secure Core
+Favorites are personal data in
+`~/.config/proton-net-optimizer/inventory.toml`; the repository ships an empty
+template and personal entries are never committed. Regular countries and exact
+Secure Core routes are allowed. Text entries may be country codes,
+English/Ukrainian country names, or Secure Core routes such as `CH-US#3`;
+unknown entries and forbidden characters are rejected with line numbers.
 
-Favorites may list specific Secure Core logical servers, e.g. `CH-US#3` =
-entry Switzerland, exit United States. The TUI lists all available routes
-(entry → exit, load, score, city) and marks the selected ones. The CLI keeps
-the aggregate per exit country: the percentage is the lowest load among
-eligible routes for that country.
+**Favorites only** in the Application tab restricts the best-alternative pool
+to your regular favorite countries (for regular servers) or exact favorite
+Secure Core routes; the best-in-country comparison still uses every eligible
+server.
 
-**Secure Core: routes with entry/exit countries, load and score.**
+</details>
 
-https://github.com/user-attachments/assets/e7787bd8-b952-48fb-8569-06bc75928303
+## Auto connect at startup
 
-### Startup auto-connect
+Disabled by default and limited to one explicit target: a regular country
+(least-loaded eligible server) or one exact Secure Core route. Choose it in the
+**Auto connect** tab (the visual list accepts one entry; the text editor
+accepts one non-empty line) or with `pno autoconnect set`. Saving the tab does
+not connect. **Connect now** in the TUI and tray, and `pno autoconnect once`,
+are explicit actions that skip the boot guard.
 
-Disabled by default and limited to one explicit target. Choose a regular
-country or an exact Secure Core route in the **Auto connect** tab (the visual
-list accepts one entry; the text editor accepts one non-empty line) or with
-`pno autoconnect set`. Saving the tab does not connect.
+**Startup auto-connect: one target, saved once and explicitly connectable.**
+
+https://github.com/user-attachments/assets/98fd1772-d3eb-475a-8637-2c2784fdd1a6
+
+<details>
+<summary>Technical details: startup auto-connect</summary>
 
 When enabled, the daemon makes one auto-connect run per boot after login and
 after `network-online.target` (install the user service with `pno install`):
@@ -304,11 +411,22 @@ tray are explicit actions. They use the same target and safety checks but skip
 the boot guard. Every attempt is logged as `autoconnect.*` plus the normal
 `vpn.connect.*` and `vpn.command` events.
 
-**Startup auto-connect: one target, saved once and explicitly connectable.**
+</details>
 
-https://github.com/user-attachments/assets/98fd1772-d3eb-475a-8637-2c2784fdd1a6
+## Mirrors
 
-### Mirrors
+`pno` keeps `/etc/pacman.d/mirrorlist` matched to the country your VPN exits
+from; when disconnected it uses `home_country`. **Preview** measures candidates
+and shows a diff without writing anything; **Refresh & apply** writes the
+result. The Mirrors tab has an auto-refresh checkbox, and the daemon also
+refreshes on exit-country change and on a schedule.
+
+**Mirrors: target from the VPN exit country, Preview and Refresh & apply.**
+
+https://github.com/user-attachments/assets/f3549565-3155-481d-816c-feb05c61e34b
+
+<details>
+<summary>Technical details: how mirrors are chosen and applied</summary>
 
 1. Download `https://archlinux.org/mirrors/status/json/` (cached for an hour).
 2. Keep `active` http/https mirrors with `completion_pct >= 0.95`, recent
@@ -329,10 +447,6 @@ The target country is the current VPN **exit** country. When disconnected, it
 is `home_country` (default `UA`). Proton uses `UK` where Arch uses `GB`; the
 mapping lives in `pno/data/countries.toml`.
 
-**Mirrors: target from the VPN exit country, Preview and Refresh & apply.**
-
-https://github.com/user-attachments/assets/f3549565-3155-481d-816c-feb05c61e34b
-
 `pno mirrors status`, `pno mirrors refresh`, `pno doctor` and the TUI also
 report whether the local pacman sync databases were refreshed recently
 (`pacman_db_max_age_hours`). A stale database makes pacman request package
@@ -345,7 +459,23 @@ Only when the log is unreadable does `pno` fall back to file mtimes and the
 `pacman_db_max_skew_hours` spread check. `pno` only warns and points to
 `sudo pacman -Syu`; it never runs pacman on its own.
 
-### Proton VPN settings
+</details>
+
+## Proton VPN settings
+
+The **Proton VPN** tab edits the same settings file as the Proton VPN GUI:
+account, NetShield, kill switch, port forwarding, split tunneling, protocol,
+VPN Accelerator, Moderate NAT, IPv6, custom DNS, telemetry and crash reports.
+GUI-only preferences are shown read-only. A warning and a cleanup button appear
+when a temporary kill-switch connection or a leftover Proton VPN profile is left
+behind.
+
+**Proton VPN tab: NetShield, kill switch, split tunneling, DNS, protocol and cleanup.**
+
+https://github.com/user-attachments/assets/b3f03401-1d32-4c60-a032-4631b36dded1
+
+<details>
+<summary>Technical details: Proton VPN settings</summary>
 
 `pno` edits the same file as the Proton VPN GUI and CLI:
 `$XDG_CONFIG_HOME/Proton/VPN/settings.json`. Nothing is copied into this
@@ -387,9 +517,10 @@ pinned tray connections are shown read-only. pno has a separate, explicit
 startup auto-connect described below; it is the only case where pno connects
 without a click.
 
-**Proton VPN tab: NetShield, kill switch, split tunneling, DNS, protocol and cleanup.**
+</details>
 
-https://github.com/user-attachments/assets/b3f03401-1d32-4c60-a032-4631b36dded1
+<details>
+<summary>Cleanup: leftover kill switch and VPN profiles</summary>
 
 ### Leftover kill switch after sleep
 
@@ -441,68 +572,62 @@ seconds of a stable disconnected state; the TUI **Proton VPN** tab and the tray
 menu expose the same cleanup. The Proton settings and
 `connection_persistence.json` are never modified.
 
-### Daemon
+</details>
 
-A systemd user service (`pno-daemon.service`):
+## Logs
 
-- polls NetworkManager every 10 s for `ProtonVPN <server>` connection names;
-- removes leftover temporary kill-switch profiles after the VPN has stayed
-  disconnected for `killswitch_cleanup_delay` seconds;
-- removes leftover Proton VPN connection profiles after the VPN has stayed
-  disconnected for `connection_cleanup_delay` seconds;
-- refreshes loads every 60 s while running;
-- after an exit-country change (15 s debounce) and every ~12 h ±10% jitter,
-  measures and applies a new mirrorlist;
-- enforces a single concurrent mirror operation;
-- persists pause state, schedule, VPN snapshot and last errors in
-  `state.json`;
-- keeps serving status over a Unix socket in `$XDG_RUNTIME_DIR`.
+Every action is written as one JSON object per line. `pno logs` filters by
+level, event, component and time; the Logs tab tails the stream and lets you
+edit retention limits.
 
-`pno daemon pause` stops only automatic work; manual commands still run.
+**Logs: JSONL stream with editable retention limits.**
 
-## Personal data
+https://github.com/user-attachments/assets/05312e32-dae7-42a7-ab42-e638704c3923
 
-User-specific data never lives in the repository:
+<details>
+<summary>Technical details: log format and retention</summary>
 
-- favorites: `~/.config/proton-net-optimizer/inventory.toml`;
-- configuration: `~/.config/proton-net-optimizer/config.toml`;
-- TUI session state, server/mirror caches and logs:
-  `~/.local/state/proton-net-optimizer/`;
-- daemon socket: `$XDG_RUNTIME_DIR/proton-net-optimizer/`;
-- VPN action lock (one connect/disconnect at a time):
-  `$XDG_RUNTIME_DIR/proton-net-optimizer/vpn-action.lock`;
-- Proton's own settings, read or written only on explicit request:
-  `~/.config/Proton/VPN/settings.json` and `app-config.json`. These are
-  Proton's files, never part of this repository, and split-tunneling paths or
-  pinned servers are never logged.
+One JSON object per line:
 
-The repository ships an empty favorites template and `.gitignore` covers the
-common local paths. Back up the configuration directory if you want to keep
-your favorites and settings.
+```json
+{"schema":1,"ts":"2026-11-21T18:00:00.123Z","run_id":"20261121T180000Z-a1b2c3",
+ "seq":42,"pid":1234,"level":"info","component":"mirrors",
+ "event":"mirrors.apply.done","data":{"country":"UA","servers":5},
+ "duration_ms":1530,"error":null}
+```
 
-## Files
+```bash
+pno logs --level warning --since -24h --json
+pno logs --event 'mirrors.*' --summary
+pno logs --component vpn --limit 50
+```
 
-| Path | Purpose |
-| --- | --- |
-| `~/.config/proton-net-optimizer/config.toml` | configuration |
-| `~/.config/proton-net-optimizer/inventory.toml` | personal favorites (never committed) |
-| `~/.local/state/proton-net-optimizer/state.json` | shared state |
-| `~/.local/state/proton-net-optimizer/servers.json` | compact server cache |
-| `~/.local/state/proton-net-optimizer/mirrors_status.json` | Arch status cache |
-| `~/.local/state/proton-net-optimizer/mirror_history.jsonl` | applied plans |
-| `~/.local/state/proton-net-optimizer/tui.json` | last TUI tab, search, filters and selection |
-| `~/.local/state/proton-net-optimizer/logs/events.jsonl` | machine log |
-| `~/.config/Proton/VPN/settings.json` | Proton VPN settings (owned by Proton; pno edits on request) |
-| `~/.config/Proton/VPN/app-config.json` | Proton GUI preferences (read-only for pno) |
-| `$XDG_RUNTIME_DIR/proton-net-optimizer/daemon.sock` | IPC socket (mode 0600) |
-| `~/.local/share/applications/proton-net-optimizer.desktop` | KDE application-menu entry |
-| `~/.local/share/icons/hicolor/scalable/apps/proton-net-optimizer.svg` | application icon |
-| `/etc/pacman.d/mirrorlist` | generated mirrorlist |
-| `/var/lib/pno/mirrorlist-*.bak` | previous mirrorlists (last 5) |
+In text mode `pno logs` prints the typed error code, message, detail and hint,
+so a failed VPN command can be understood without opening Proton's own logs.
+`vpn.command` events keep both raw output streams; `stdout_truncated` and
+`stderr_truncated` mark a cut at 4 KB. Credential-looking values are masked.
 
-## Configuration
+Rotated at `log_max_bytes` into `logs/archive/`. Retention is enforced at
+startup, after each rotation and on demand: the active file is never deleted,
+only old archives. Writes, rotation and pruning share an `flock` so several pno
+processes cannot delete live data. A torn last line (power loss) is ignored by
+the reader. Limits can be changed in the TUI **Logs** tab or with
+`pno logs --prune --keep-files N --max-age-days N`.
 
-`config.toml` is flat; unknown keys are ignored.
+</details>
+
+## Application settings
+
+The **Application** tab edits the ranking depth (Top-N), the favorites-only best
+alternative, the home country, the terminal and the language (English default,
+Ukrainian selectable). `config.toml` is flat; unknown keys are ignored.
+
+**Application settings: Top-N, home country, terminal and language.**
+
+https://github.com/user-attachments/assets/443aa9de-daa1-4d30-9833-45e7511acf06
+
+<details>
+<summary>Configuration reference</summary>
 
 | Key | Default | Meaning |
 | --- | --- | --- |
@@ -545,42 +670,56 @@ your favorites and settings.
 The Application tab edits the ranking depth, home country, terminal and
 language; the keys above are what it writes.
 
-**Application settings: Top-N, home country, terminal and language.**
+</details>
 
-https://github.com/user-attachments/assets/443aa9de-daa1-4d30-9833-45e7511acf06
+## Your data stays yours
 
-## Logs
+No credentials are stored by this project. Favorites, configuration, caches,
+the TUI session and logs live under `~/.config` and `~/.local/state`; the
+repository ships an empty favorites template. Proton's own `settings.json` and
+`app-config.json` are read or written only on explicit request and never copied
+into the repository.
 
-One JSON object per line:
+<details>
+<summary>Personal data and file locations</summary>
 
-```json
-{"schema":1,"ts":"2026-11-21T18:00:00.123Z","run_id":"20261121T180000Z-a1b2c3",
- "seq":42,"pid":1234,"level":"info","component":"mirrors",
- "event":"mirrors.apply.done","data":{"country":"UA","servers":5},
- "duration_ms":1530,"error":null}
-```
+User-specific data never lives in the repository:
 
-```bash
-pno logs --level warning --since -24h --json
-pno logs --event 'mirrors.*' --summary
-pno logs --component vpn --limit 50
-```
+- favorites: `~/.config/proton-net-optimizer/inventory.toml`;
+- configuration: `~/.config/proton-net-optimizer/config.toml`;
+- TUI session state, server/mirror caches and logs:
+  `~/.local/state/proton-net-optimizer/`;
+- daemon socket: `$XDG_RUNTIME_DIR/proton-net-optimizer/`;
+- VPN action lock (one connect/disconnect at a time):
+  `$XDG_RUNTIME_DIR/proton-net-optimizer/vpn-action.lock`;
+- Proton's own settings, read or written only on explicit request:
+  `~/.config/Proton/VPN/settings.json` and `app-config.json`. These are
+  Proton's files, never part of this repository, and split-tunneling paths or
+  pinned servers are never logged.
 
-In text mode `pno logs` prints the typed error code, message, detail and hint,
-so a failed VPN command can be understood without opening Proton's own logs.
-`vpn.command` events keep both raw output streams; `stdout_truncated` and
-`stderr_truncated` mark a cut at 4 KB. Credential-looking values are masked.
+The repository ships an empty favorites template and `.gitignore` covers the
+common local paths. Back up the configuration directory if you want to keep
+your favorites and settings.
 
-Rotated at `log_max_bytes` into `logs/archive/`. Retention is enforced at
-startup, after each rotation and on demand: the active file is never deleted,
-only old archives. Writes, rotation and pruning share an `flock` so several pno
-processes cannot delete live data. A torn last line (power loss) is ignored by
-the reader. Limits can be changed in the TUI **Logs** tab or with
-`pno logs --prune --keep-files N --max-age-days N`.
+| Path | Purpose |
+| --- | --- |
+| `~/.config/proton-net-optimizer/config.toml` | configuration |
+| `~/.config/proton-net-optimizer/inventory.toml` | personal favorites (never committed) |
+| `~/.local/state/proton-net-optimizer/state.json` | shared state |
+| `~/.local/state/proton-net-optimizer/servers.json` | compact server cache |
+| `~/.local/state/proton-net-optimizer/mirrors_status.json` | Arch status cache |
+| `~/.local/state/proton-net-optimizer/mirror_history.jsonl` | applied plans |
+| `~/.local/state/proton-net-optimizer/tui.json` | last TUI tab, search, filters and selection |
+| `~/.local/state/proton-net-optimizer/logs/events.jsonl` | machine log |
+| `~/.config/Proton/VPN/settings.json` | Proton VPN settings (owned by Proton; pno edits on request) |
+| `~/.config/Proton/VPN/app-config.json` | Proton GUI preferences (read-only for pno) |
+| `$XDG_RUNTIME_DIR/proton-net-optimizer/daemon.sock` | IPC socket (mode 0600) |
+| `~/.local/share/applications/proton-net-optimizer.desktop` | KDE application-menu entry |
+| `~/.local/share/icons/hicolor/scalable/apps/proton-net-optimizer.svg` | application icon |
+| `/etc/pacman.d/mirrorlist` | generated mirrorlist |
+| `/var/lib/pno/mirrorlist-*.bak` | previous mirrorlists (last 5) |
 
-**Logs: JSONL stream with editable retention limits.**
-
-https://github.com/user-attachments/assets/05312e32-dae7-42a7-ab42-e638704c3923
+</details>
 
 ## Reliability and security
 
@@ -599,14 +738,30 @@ https://github.com/user-attachments/assets/05312e32-dae7-42a7-ab42-e638704c3923
   exactly the two argument vectors used by `pno` (`--pacman-sync` or not).
 - No credentials are stored; authentication stays inside Proton's own app.
 
-## KDE menu
+<details>
+<summary>Technical details: background daemon</summary>
 
-`pno install` registers **Proton Net Optimizer** under Network/Utilities and
-installs the vector icon. The entry runs `pno launch`, which opens the TUI in
-the terminal configured by the `terminal` key, or auto-detects Kitty, Konsole,
-Alacritty, Foot, WezTerm or XTerm when the key is empty.
+A systemd user service (`pno-daemon.service`):
 
-## Portability
+- polls NetworkManager every 10 s for `ProtonVPN <server>` connection names;
+- removes leftover temporary kill-switch profiles after the VPN has stayed
+  disconnected for `killswitch_cleanup_delay` seconds;
+- removes leftover Proton VPN connection profiles after the VPN has stayed
+  disconnected for `connection_cleanup_delay` seconds;
+- refreshes loads every 60 s while running;
+- after an exit-country change (15 s debounce) and every ~12 h ±10% jitter,
+  measures and applies a new mirrorlist;
+- enforces a single concurrent mirror operation;
+- persists pause state, schedule, VPN snapshot and last errors in
+  `state.json`;
+- keeps serving status over a Unix socket in `$XDG_RUNTIME_DIR`.
+
+`pno daemon pause` stops only automatic work; manual commands still run.
+
+</details>
+
+<details>
+<summary>Portability</summary>
 
 - Only one user per machine should own automatic mirror updates, because the
   `mirrorlist` is system-wide. The user service, sudoers rule and backups are
@@ -620,44 +775,7 @@ Alacritty, Foot, WezTerm or XTerm when the key is empty.
 - Configuration and state stay in XDG directories; no credentials are stored
   by this project.
 
-## AI-assisted development
-
-This project was built with an AI coding agent (OpenCode) working together
-with the maintainer. The agent wrote code and tests, while the maintainer
-reviewed changes, ran the checks and made the product decisions.
-
-## Development
-
-```bash
-.venv/bin/python -m pytest
-.venv/bin/ruff check .
-.venv/bin/black --check .
-.venv/bin/isort --check-only .
-.venv/bin/mypy pno
-```
-
-Tests are fully offline: no network, no Proton, no pacman, no sudo. The same
-suite, lint and type checks run in GitHub Actions on every push and pull
-request (`.github/workflows/ci.yml`, Arch Linux container).
-
-## Proton VPN GUI
-
-NetworkManager does not record which frontend created a connection. pno
-therefore treats “GUI process running **and** VPN connected” as GUI ownership.
-Before connecting from the TUI it offers to close the GUI (SIGTERM, SIGKILL
-only as a fallback after 10 s), disconnect the old session, wait for
-NetworkManager, and connect to the chosen server. Nothing happens unless you
-press **Yes**.
-
-## License
-
-This project is licensed under the **GNU General Public License v3.0 only**
-(GPL-3.0-only). See [LICENSE](LICENSE).
-
-Dependencies keep their own licenses: the Proton VPN Linux applications are
-GPL-3.0, PySide6 is LGPL-3.0/GPL-3.0, and Textual is MIT. The Proton fetch
-helper imports Proton's GPL-licensed libraries at runtime; GPL-3.0 keeps that
-combination unambiguous.
+</details>
 
 ## Known limitations
 
@@ -677,3 +795,31 @@ combination unambiguous.
 - Split tunneling is a Proton GUI feature; `pno` writes the same JSON keys, but
   Proton may change or reset that format between releases. It works only while
   the kill switch is off and requires a paid plan.
+
+## Development
+
+```bash
+.venv/bin/python -m pytest
+.venv/bin/ruff check .
+.venv/bin/black --check .
+.venv/bin/isort --check-only .
+.venv/bin/mypy pno
+```
+
+Tests are fully offline: no network, no Proton, no pacman, no sudo. The same
+suite, lint and type checks run in GitHub Actions on every push and pull
+request (`.github/workflows/ci.yml`, Arch Linux container).
+
+This project was built with an AI coding agent (OpenCode) working together
+with the maintainer. The agent wrote code and tests, while the maintainer
+reviewed changes, ran the checks and made the product decisions.
+
+## License
+
+This project is licensed under the **GNU General Public License v3.0 only**
+(GPL-3.0-only). See [LICENSE](LICENSE).
+
+Dependencies keep their own licenses: the Proton VPN Linux applications are
+GPL-3.0, PySide6 is LGPL-3.0/GPL-3.0, and Textual is MIT. The Proton fetch
+helper imports Proton's GPL-licensed libraries at runtime; GPL-3.0 keeps that
+combination unambiguous.
