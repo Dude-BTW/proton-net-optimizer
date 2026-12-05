@@ -126,35 +126,47 @@ Every command that returns structured data also accepts `--json`.
 
 TEMPORARY LOCATION!:
 (
+
 01-servers.mp4:
+
 https://github.com/user-attachments/assets/5d214fba-5fd9-4f09-80e1-f2c14d4b57a0
 
 02-secure-core.mp4:
+
 https://github.com/user-attachments/assets/e7787bd8-b952-48fb-8569-06bc75928303
 
 03-favorites.mp4:
+
 https://github.com/user-attachments/assets/0862216d-e907-4554-8cd1-1623340e95fb
 
 04-autoconnect.mp4:
+
 https://github.com/user-attachments/assets/98fd1772-d3eb-475a-8637-2c2784fdd1a6
 
 05-mirrors.mp4:
+
 https://github.com/user-attachments/assets/f3549565-3155-481d-816c-feb05c61e34b
 
 06-logs.mp4:
+
 https://github.com/user-attachments/assets/05312e32-dae7-42a7-ab42-e638704c3923
 
 07-proton-vpn.mp4:
+
 https://github.com/user-attachments/assets/b3f03401-1d32-4c60-a032-4631b36dded1
 
 08-settings.mp4:
+
 https://github.com/user-attachments/assets/443aa9de-daa1-4d30-9833-45e7511acf06
 
 09-status.mp4:
+
 https://github.com/user-attachments/assets/f3857fb4-3b31-4968-887f-5b7f2ea15650
 
 10-dialogs.mp4:
+
 https://github.com/user-attachments/assets/0b6769b8-e487-4073-80be-87d4cf7f3962
+
 )
 
 | Tab | Contents |
