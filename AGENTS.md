@@ -94,6 +94,41 @@ active connection.
 - Every command returning structured data accepts `--json` and must keep
   stdout pure JSON in that mode.
 
+## README.md
+- `README.md` has two layers. The visible layer is for a first-time reader:
+  a short pitch, what the tool gives, requirements, quick start, everyday
+  commands, one section per feature with its recording, personal data,
+  limitations, development and license. Deep reference material (full command
+  list, TUI internals, daemon, config keys, file paths, log format, cleanup
+  details) belongs in `<details><summary>…</summary>` blocks; do not grow the
+  visible layer with it.
+- Keep every recording in the feature section it demonstrates. Never move the
+  videos into a separate gallery and never put one inside `<details>`: the
+  reader must see the demonstration next to the text. Keep the `Contents`
+  links in sync with the headings.
+- Recordings always come from `./demo/pno-demo` with its fictional data, never
+  from the real TUI, Proton account, favorites, logs or network.
+- A CLI-only change updates the command reference and needs no recording. A
+  change visible in a recording (layout, labels, keys, dialogs, flow) makes
+  that recording stale: keep the existing video URL and, after the commit, tell
+  the user to re-record it.
+- For every stale recording, give one exact command in the final report, for
+  example `./demo/pno-demo --show servers:connect`. Run
+  `./demo/pno-demo --list` first and use the real flow and step names; never
+  guess them. Combine several affected steps with commas or repeated `--show`
+  flags.
+- A feature with no recording yet (a new tab, panel or dialog) gets
+  `Demo coming soon.` in its video slot in the same commit. Do not reuse an
+  unrelated video or invent a URL. Extend `demo/demo_scenes.py` with the new
+  flow or step, verify with `demo/check.py`, then after the commit tell the
+  user to record it and give the exact `./demo/pno-demo --show …` command.
+- Replace `Demo coming soon.` only with a real uploaded
+  `https://github.com/user-attachments/assets/...` URL supplied by the user.
+- Before committing a README change, check that `<details>` and `</details>`
+  pair up, every `Contents` anchor resolves, all recordings are still present,
+  and no command, flag, config key, path, threshold or limitation disappeared
+  from the technical sections.
+
 ## Reliability
 - Atomic writes everywhere (temporary file + `fsync` + `os.replace`); shared
   caches and mirror apply serialised with `flock`.
@@ -181,8 +216,8 @@ active connection.
 - All data lives in a temporary `PNO_HOME` sandbox created by
   `demo/demo_sandbox.py`. Never read or write the real configuration, state,
   Proton settings, favorites, logs, `/proc` or the network.
-- Flags: `--show SCENE[:STEP][,SCENE[:STEP]]` (repeatable; `all` plays the
-  10 whole-tab flows, `--list` prints every flow and step), `--tab TAB`,
+- Flags: `--show SCENE[:STEP][,SCENE[:STEP]]` (repeatable; `all` plays one flow
+  per tab, `--list` prints every flow and step), `--tab TAB`,
   `--intro-scroll`/`--no-intro-scroll`, `--smooth-scroll`/`--no-smooth-scroll`,
   `--scroll-duration`, `--speed`, `--delay`, `--hold`, `--loop`,
   `--lang en|uk`, `--no-captions`, `--keep-sandbox`, `--list`. Flows: servers,
@@ -253,6 +288,10 @@ active connection.
 - Commit messages are English and imperative; the body explains what was
   measured and what changed when it is not obvious.
 - Finish with `git show --stat --oneline HEAD`.
+- If the commit changes anything visible in a recording, the final report must
+  name the stale recording and give the exact
+  `./demo/pno-demo --show FLOW[:STEP]` command for the user to record. Run
+  `./demo/pno-demo --list` to resolve names; never guess them.
 
 ## Working rules
 - Answer the user in Ukrainian.
@@ -280,3 +319,9 @@ active connection.
 - Re-running the tools changes nothing when nothing needs to change.
 - The change is committed after every CI step passed, and the commit contains
   only files relevant to it.
+- `README.md` keeps the visible layer short and leaves technical reference in
+  `<details>`; recordings stay inline with their feature.
+- A visual change ends with the recording follow-up: the final report names
+  every stale recording and its exact demo command. A feature without a
+  recording has a `Demo coming soon.` slot in `README.md` and the same command
+  in the report.
