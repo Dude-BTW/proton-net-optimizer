@@ -182,13 +182,17 @@ active connection.
   `demo/demo_sandbox.py`. Never read or write the real configuration, state,
   Proton settings, favorites, logs, `/proc` or the network.
 - Flags: `--show SCENE[:STEP][,SCENE[:STEP]]` (repeatable; `all` plays the
-  whole-tab flows, `--list` prints every flow and step), `--tab TAB`,
-  `--smooth-scroll`/`--no-smooth-scroll`, `--scroll-duration`, `--speed`,
-  `--delay`, `--hold`, `--loop`, `--lang en|uk`, `--no-captions`,
-  `--keep-sandbox`, `--list`. Flows: servers, secure, favorites, autoconnect,
-  mirrors, logs, proton, settings, status, modals, scroll. Steps use
-  `flow:action` (for example `servers:connect`, `proton:netshield`) and show
-  one action per recording.
+  10 whole-tab flows, `--list` prints every flow and step), `--tab TAB`,
+  `--intro-scroll`/`--no-intro-scroll`, `--smooth-scroll`/`--no-smooth-scroll`,
+  `--scroll-duration`, `--speed`, `--delay`, `--hold`, `--loop`,
+  `--lang en|uk`, `--no-captions`, `--keep-sandbox`, `--list`. Flows: servers,
+  secure, favorites, autoconnect, mirrors, logs, proton, settings, status,
+  modals. Every flow except `modals` starts with a smooth down/up scroll before
+  its actions; the steps use `flow:action` (for example `servers:connect`,
+  `proton:netshield`) and show one action per recording.
+- The demo dataset is intentionally large enough (30+ countries, 26 Secure
+  Core routes, 30+ mirrors) that the list-based tabs really scroll at 120x40;
+  keep that property when adding or shrinking the fictional data.
 - Sync rule: any change to `pno/tui/**` (widget IDs, CSS, theme, i18n keys,
   modal classes, data-loading or action methods, selection/filtering) must be
   mirrored in `demo/demo_app.py`, `demo/demo_scenes.py` and the flow/step
@@ -206,8 +210,8 @@ active connection.
 
   Black and isort are given explicit paths because they honour `.gitignore`
   and would otherwise skip `demo/`. `demo/check.py` runs Textual headlessly,
-  forbids real IPC/subprocess calls and asserts the final state of every
-  scene.
+  forbids real IPC/subprocess calls and asserts the final state of every flow
+  and step, including that the intro scroll actually ran.
 
 ## Git workflow
 - Every implementation task ends with a commit. Run the full check set first.
