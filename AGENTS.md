@@ -181,15 +181,19 @@ active connection.
 - All data lives in a temporary `PNO_HOME` sandbox created by
   `demo/demo_sandbox.py`. Never read or write the real configuration, state,
   Proton settings, favorites, logs, `/proc` or the network.
-- Flags: `--show SCENE[,SCENE]` (`all` for everything), `--tab TAB`,
+- Flags: `--show SCENE[:STEP][,SCENE[:STEP]]` (repeatable; `all` plays the
+  whole-tab flows, `--list` prints every flow and step), `--tab TAB`,
   `--smooth-scroll`/`--no-smooth-scroll`, `--scroll-duration`, `--speed`,
   `--delay`, `--hold`, `--loop`, `--lang en|uk`, `--no-captions`,
-  `--keep-sandbox`, `--list`. Scenes: servers, secure, favorites,
-  autoconnect, mirrors, logs, proton, settings, status, modals, scroll.
+  `--keep-sandbox`, `--list`. Flows: servers, secure, favorites, autoconnect,
+  mirrors, logs, proton, settings, status, modals, scroll. Steps use
+  `flow:action` (for example `servers:connect`, `proton:netshield`) and show
+  one action per recording.
 - Sync rule: any change to `pno/tui/**` (widget IDs, CSS, theme, i18n keys,
   modal classes, data-loading or action methods, selection/filtering) must be
-  mirrored in `demo/demo_app.py`/`demo/demo_scenes.py` in the same task. The
-  demo is not done while a scene no longer matches the real TUI.
+  mirrored in `demo/demo_app.py`, `demo/demo_scenes.py` and the flow/step
+  titles in the same task. The demo is not done while a scene no longer
+  matches the real TUI.
 - Verify with:
 
   ```bash
