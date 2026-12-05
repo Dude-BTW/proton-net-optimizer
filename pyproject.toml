@@ -63,6 +63,9 @@ packages = ["pno", "pno.proton", "pno.mirrors", "pno.tui", "pno.tui.i18n", "pno.
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+markers = [
+    "allow_subprocess: test intentionally spawns a real process",
+]
 
 [tool.ruff.lint]
 select = ["E4", "E7", "E9", "F"]

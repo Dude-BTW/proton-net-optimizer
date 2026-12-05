@@ -1,8 +1,23 @@
 from __future__ import annotations
 
+import subprocess
+
 import pytest
 
 from pno import events
+
+
+@pytest.fixture(autouse=True)
+def offline_subprocesses(request, monkeypatch):
+    """Keep the suite offline: un-injected commands must fail loudly."""
+    if request.node.get_closest_marker("allow_subprocess"):
+        return
+
+    def blocked(*args, **kwargs):
+        raise AssertionError(f"tests must not run real commands: {args!r} {kwargs!r}")
+
+    monkeypatch.setattr(subprocess, "run", blocked)
+    monkeypatch.setattr(subprocess, "Popen", blocked)
 
 
 @pytest.fixture(autouse=True)

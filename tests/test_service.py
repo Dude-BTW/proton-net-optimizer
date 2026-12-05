@@ -101,6 +101,7 @@ def test_refresh_warns_about_stale_pacman_databases(tmp_path):
     result = refresh_mirrors(
         Config(mirror_count=3),
         state,
+        vpn_status=VpnStatus(connected=False, source="test"),
         apply=False,
         status_fetcher=lambda: parse_status_payload(mirror_status_payload()),
         probe=fake_probe,
@@ -117,6 +118,7 @@ def test_refresh_stays_quiet_when_pacman_databases_are_fresh(tmp_path):
     result = refresh_mirrors(
         Config(mirror_count=3),
         state,
+        vpn_status=VpnStatus(connected=False, source="test"),
         apply=False,
         status_fetcher=lambda: parse_status_payload(mirror_status_payload()),
         probe=fake_probe,

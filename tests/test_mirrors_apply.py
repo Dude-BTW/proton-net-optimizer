@@ -193,6 +193,7 @@ def test_missing_sudo_is_reported(tmp_path, monkeypatch):
     assert excinfo.value.hint
 
 
+@pytest.mark.allow_subprocess
 def test_apply_helper_dry_run_accepts_valid_input():
     helper = Path(__file__).resolve().parents[1] / "pno" / "mirrors" / "apply_helper.py"
     completed = subprocess.run(
@@ -209,6 +210,7 @@ def test_apply_helper_dry_run_accepts_valid_input():
     assert payload["servers"] == 2
 
 
+@pytest.mark.allow_subprocess
 def test_apply_helper_rejects_invalid_input():
     helper = Path(__file__).resolve().parents[1] / "pno" / "mirrors" / "apply_helper.py"
     completed = subprocess.run(
