@@ -124,51 +124,6 @@ Every command that returns structured data also accepts `--json`.
 
 ### TUI
 
-TEMPORARY LOCATION!:
-(
-
-01-servers.mp4:
-
-https://github.com/user-attachments/assets/5d214fba-5fd9-4f09-80e1-f2c14d4b57a0
-
-02-secure-core.mp4:
-
-https://github.com/user-attachments/assets/e7787bd8-b952-48fb-8569-06bc75928303
-
-03-favorites.mp4:
-
-https://github.com/user-attachments/assets/0862216d-e907-4554-8cd1-1623340e95fb
-
-04-autoconnect.mp4:
-
-https://github.com/user-attachments/assets/98fd1772-d3eb-475a-8637-2c2784fdd1a6
-
-05-mirrors.mp4:
-
-https://github.com/user-attachments/assets/f3549565-3155-481d-816c-feb05c61e34b
-
-06-logs.mp4:
-
-https://github.com/user-attachments/assets/05312e32-dae7-42a7-ab42-e638704c3923
-
-07-proton-vpn.mp4:
-
-https://github.com/user-attachments/assets/b3f03401-1d32-4c60-a032-4631b36dded1
-
-08-settings.mp4:
-
-https://github.com/user-attachments/assets/443aa9de-daa1-4d30-9833-45e7511acf06
-
-09-status.mp4:
-
-https://github.com/user-attachments/assets/f3857fb4-3b31-4968-887f-5b7f2ea15650
-
-10-dialogs.mp4:
-
-https://github.com/user-attachments/assets/0b6769b8-e487-4073-80be-87d4cf7f3962
-
-)
-
 | Tab | Contents |
 | --- | --- |
 | Servers | All countries (best load first) and the top-N least-loaded servers in each, with flags, search and a favorites filter |
@@ -179,6 +134,12 @@ https://github.com/user-attachments/assets/0b6769b8-e487-4073-80be-87d4cf7f3962
 | Logs | Tail of the JSONL event stream plus editable retention limits |
 | Proton VPN | Account, NetShield, kill switch, port forwarding, split tunneling, protocol, VPN Accelerator, Moderate NAT, IPv6, custom DNS, telemetry, crash reports; a warning and cleanup button appear when a temporary kill-switch connection or a leftover Proton VPN profile is left behind; GUI-only preferences are shown read-only |
 | Application | Top-N, favorites-only best alternative, home country, terminal, language (EN/UK) |
+
+All recordings below use fictional server, favorites and mirror data.
+
+**Servers tab: search, favorites-only filter, ranking and connect.**
+
+https://github.com/user-attachments/assets/5d214fba-5fd9-4f09-80e1-f2c14d4b57a0
 
 Keys: `F5` refresh, `c` connect to the selected row, `d` disconnect,
 `p` pause/resume, `Ctrl+Q` quit. The current selection is never applied
@@ -193,6 +154,10 @@ in the Application tab restricts that pool alternative to your regular
 favorite countries (for regular servers) or exact favorite Secure Core routes;
 the best-in-country comparison still uses every eligible server.
 
+**Status: connect, pause/resume and disconnect without losing the current server.**
+
+https://github.com/user-attachments/assets/f3857fb4-3b31-4968-887f-5b7f2ea15650
+
 The status area uses the Catppuccin Mocha palette: muted labels, a blue exit
 country, and a traffic-light load (green below 40%, yellow 40–69%, red 70% and
 above). The Current line is a full-width dark band with equal one-line gaps
@@ -204,6 +169,10 @@ components open a dialog with hints; optional problems are shown as a warning.
 The same check runs in the tray and the daemon and is recorded in the event log.
 When everything is present, the TUI shows a short confirmation instead of a
 dialog.
+
+**Dialogs: startup checks, Proton GUI consent and the split-tunneling app picker.**
+
+https://github.com/user-attachments/assets/0b6769b8-e487-4073-80be-87d4cf7f3962
 
 The TUI is single-instance. Opening it again from the tray, the KDE menu or
 `pno launch` focuses the existing terminal window (via kitty's control socket,
@@ -229,6 +198,10 @@ both (or **Revert** restores the last saved state). Text entries may be country
 codes, English/Ukrainian country names, or Secure Core routes such as
 `CH-US#3`; unknown entries and forbidden characters are rejected with line
 numbers.
+
+**Favorites: synchronized checklist and validated text editor.**
+
+https://github.com/user-attachments/assets/0862216d-e907-4554-8cd1-1623340e95fb
 
 If the Proton VPN GUI is running while a VPN connection is active, connecting
 from the TUI opens a dialog. **Yes** closes the GUI, disconnects, and connects
@@ -296,6 +269,10 @@ entry Switzerland, exit United States. The TUI lists all available routes
 the aggregate per exit country: the percentage is the lowest load among
 eligible routes for that country.
 
+**Secure Core: routes with entry/exit countries, load and score.**
+
+https://github.com/user-attachments/assets/e7787bd8-b952-48fb-8569-06bc75928303
+
 ### Startup auto-connect
 
 Disabled by default and limited to one explicit target. Choose a regular
@@ -327,6 +304,10 @@ tray are explicit actions. They use the same target and safety checks but skip
 the boot guard. Every attempt is logged as `autoconnect.*` plus the normal
 `vpn.connect.*` and `vpn.command` events.
 
+**Startup auto-connect: one target, saved once and explicitly connectable.**
+
+https://github.com/user-attachments/assets/98fd1772-d3eb-475a-8637-2c2784fdd1a6
+
 ### Mirrors
 
 1. Download `https://archlinux.org/mirrors/status/json/` (cached for an hour).
@@ -347,6 +328,10 @@ the boot guard. Every attempt is logged as `autoconnect.*` plus the normal
 The target country is the current VPN **exit** country. When disconnected, it
 is `home_country` (default `UA`). Proton uses `UK` where Arch uses `GB`; the
 mapping lives in `pno/data/countries.toml`.
+
+**Mirrors: target from the VPN exit country, Preview and Refresh & apply.**
+
+https://github.com/user-attachments/assets/f3549565-3155-481d-816c-feb05c61e34b
 
 `pno mirrors status`, `pno mirrors refresh`, `pno doctor` and the TUI also
 report whether the local pacman sync databases were refreshed recently
@@ -401,6 +386,10 @@ capture remain GUI-only. The Proton GUI's own auto-connect, start-minimized and
 pinned tray connections are shown read-only. pno has a separate, explicit
 startup auto-connect described below; it is the only case where pno connects
 without a click.
+
+**Proton VPN tab: NetShield, kill switch, split tunneling, DNS, protocol and cleanup.**
+
+https://github.com/user-attachments/assets/b3f03401-1d32-4c60-a032-4631b36dded1
 
 ### Leftover kill switch after sleep
 
@@ -553,6 +542,13 @@ your favorites and settings.
 | `log_keep_files` | `10` | keep the newest N archive files |
 | `log_max_age_days` | `30` | delete archives older than N days (`0` = disabled) |
 
+The Application tab edits the ranking depth, home country, terminal and
+language; the keys above are what it writes.
+
+**Application settings: Top-N, home country, terminal and language.**
+
+https://github.com/user-attachments/assets/443aa9de-daa1-4d30-9833-45e7511acf06
+
 ## Logs
 
 One JSON object per line:
@@ -581,6 +577,10 @@ only old archives. Writes, rotation and pruning share an `flock` so several pno
 processes cannot delete live data. A torn last line (power loss) is ignored by
 the reader. Limits can be changed in the TUI **Logs** tab or with
 `pno logs --prune --keep-files N --max-age-days N`.
+
+**Logs: JSONL stream with editable retention limits.**
+
+https://github.com/user-attachments/assets/05312e32-dae7-42a7-ab42-e638704c3923
 
 ## Reliability and security
 
