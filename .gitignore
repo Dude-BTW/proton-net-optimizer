@@ -20,3 +20,6 @@ dist/
 *.jsonl
 .pno/
 .sync/
+
+# Local-only presentation demo (never published, see AGENTS.md)
+/demo/

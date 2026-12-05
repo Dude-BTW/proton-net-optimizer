@@ -166,6 +166,45 @@ active connection.
 - `.github/workflows/ci.yml` — Arch container CI (tests, lint, types).
 - `tests/` — offline suite only.
 
+## Presentation demo (local only)
+- `demo/` holds a local presentation copy of the TUI used for screen
+  recordings. It is untracked (`/demo/` in `.gitignore`), never installed as a
+  console script, and never added to `pyproject.toml`, CI, `README.md`,
+  releases or commits. Do not run `git add` on it.
+- It must be launched in the current terminal through `./demo/pno-demo`; it
+  never uses `pno launch`, the single-instance lock or the daemon socket.
+- It reuses the real `PnoApp` as a subclass, so widgets, CSS, theme and
+  handlers stay identical. Only the outside world is simulated:
+  `demo/demo_data.py` (fictional servers, mirrors, logs, account, Proton
+  settings) and `demo/demo_app.py` (overrides for server refresh, VPN status,
+  connect/disconnect, mirrors, Proton settings and leftover cleanup).
+- All data lives in a temporary `PNO_HOME` sandbox created by
+  `demo/demo_sandbox.py`. Never read or write the real configuration, state,
+  Proton settings, favorites, logs, `/proc` or the network.
+- Flags: `--show SCENE[,SCENE]` (`all` for everything), `--tab TAB`,
+  `--smooth-scroll`/`--no-smooth-scroll`, `--scroll-duration`, `--speed`,
+  `--delay`, `--hold`, `--loop`, `--lang en|uk`, `--no-captions`,
+  `--keep-sandbox`, `--list`. Scenes: servers, secure, favorites,
+  autoconnect, mirrors, logs, proton, settings, status, modals, scroll.
+- Sync rule: any change to `pno/tui/**` (widget IDs, CSS, theme, i18n keys,
+  modal classes, data-loading or action methods, selection/filtering) must be
+  mirrored in `demo/demo_app.py`/`demo/demo_scenes.py` in the same task. The
+  demo is not done while a scene no longer matches the real TUI.
+- Verify with:
+
+  ```bash
+  .venv/bin/python demo/check.py          # headless run of every scene
+  .venv/bin/ruff check demo
+  .venv/bin/black --check demo/demo_*.py demo/check.py
+  .venv/bin/isort --check-only demo/demo_*.py demo/check.py
+  .venv/bin/mypy demo
+  ```
+
+  Black and isort are given explicit paths because they honour `.gitignore`
+  and would otherwise skip `demo/`. `demo/check.py` runs Textual headlessly,
+  forbids real IPC/subprocess calls and asserts the final state of every
+  scene.
+
 ## Git workflow
 - Every implementation task ends with a commit. Run the full check set first.
 - Stage only the files changed by the task. Do not use `git add -A` while
